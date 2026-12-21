@@ -39,13 +39,3 @@ const RECURRING_THEME = {
 const toTheme = ([color, icon] = ['neutral', 'pin']) => ({ cls: `c-${color}`, icon });
 export const eventTheme = (id) => toTheme(EVENT_THEME[id]);
 export const recurringTheme = (id) => toTheme(RECURRING_THEME[id]);
-
-/** Categories highlighted as tiles at the top of the events page, with their short labels. */
-export const FEATURED_CATEGORIES = [
-  ['koncert', 'Koncert'],
-  ['szinhaz-mozi', 'Színház, mozi'],
-  ['gyerek-csalad', 'Gyerek'],
-  ['fesztival-gasztro', 'Fesztivál'],
-  ['sport', 'Sport'],
-  ['kiallitas-muzeum', 'Kiállítás'],
-];

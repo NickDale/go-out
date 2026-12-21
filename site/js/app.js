@@ -7,7 +7,7 @@ import {
 import { icon } from './icons.js';
 import { DONATE_URL } from './links.js';
 import { createEventMap, groupByVenue } from './map.js';
-import { FEATURED_CATEGORIES, eventTheme, recurringTheme } from './theme.js';
+import { eventTheme, recurringTheme } from './theme.js';
 import { directionsUrl } from './venues.js';
 
 const CFG = window.APP_CONFIG || {};
@@ -219,82 +219,83 @@ function eventCard(e) {
   </button>`;
 }
 
-const WHEN_OPTIONS = [['all', 'Mind'], ['today', 'Ma'], ['tomorrow', 'Holnap'], ['weekend', 'Hétvégén'], ['thisweek', 'Ezen a héten'], ['nextweek', 'Jövő héten']];
+const WHEN_OPTIONS = [['today', 'Ma'], ['tomorrow', 'Holnap'], ['weekend', 'Hétvége'], ['thisweek', 'Ezen a héten'], ['nextweek', 'Jövő héten']];
 const DAY_LETTERS = ['', 'H', 'K', 'Sze', 'Cs', 'P', 'Sz', 'V'];
-const wideScreen = window.matchMedia('(min-width: 900px)');
+const wideScreen = window.matchMedia('(min-width: 1024px)');
 let eventMap = null; // Promise of the map belonging to the current events page.
 
 const categoryChips = () => EVENT_CATEGORIES.map((c) => `<button type="button" class="chip cat ${eventTheme(c.id).cls}" data-cat="${c.id}" aria-pressed="false"><span class="dot" aria-hidden="true"></span>${esc(c.label)}</button>`).join('');
 
+function filterPanelHtml() {
+  return `<div id="filter-panel" class="filter-panel">
+      <div class="filter-head">
+        <h2 id="filter-title">Szűrők</h2>
+        <button type="button" class="text-btn" id="ev-reset">Törlés</button>
+      </div>
+      <fieldset>
+        <legend>Mikor?</legend>
+        <div class="when-grid">
+          ${WHEN_OPTIONS.map(([k, l]) => `<button type="button" data-when="${k}" aria-pressed="false">${l}</button>`).join('')}
+          <button type="button" id="ev-date-toggle" aria-pressed="false" aria-expanded="false" aria-controls="ev-date">Dátum…</button>
+        </div>
+        <input type="date" id="ev-date" class="input" aria-label="Dátum" hidden>
+      </fieldset>
+      <fieldset>
+        <legend>Kategória</legend>
+        <div class="chips wrap">${EVENT_CATEGORIES.map((c) => `<button type="button" class="chip pick ${eventTheme(c.id).cls}" data-cat="${c.id}" aria-pressed="false"><span class="dot" aria-hidden="true"></span>${icon('check', 16)}${esc(c.label)}</button>`).join('')}</div>
+      </fieldset>
+      ${ENABLED_TOWNS.length > 1 ? `<fieldset><legend>Település</legend><select id="ev-town" class="compact" aria-label="Település"><option value="">Minden település</option>${ENABLED_TOWNS.map((t) => `<option>${esc(t)}</option>`).join('')}</select></fieldset>` : ''}
+      <fieldset>
+        <legend>Korosztály</legend>
+        <div class="chips wrap">${[{ id: '', label: 'Mindenki' }, ...AGE_GROUPS].map((a) => `<button type="button" class="chip" data-ev-age="${a.id}" aria-pressed="false">${esc(a.label)}</button>`).join('')}</div>
+      </fieldset>
+      <label class="switch-row">
+        <span><b>Csak ingyenes</b><small id="ev-free-hint">Belépődíj nélküli programok</small></span>
+        <input id="ev-free" type="checkbox" role="switch" aria-label="Csak ingyenes" aria-describedby="ev-free-hint">
+      </label>
+    </div>`;
+}
+
 function eventsPageHtml() {
   return `<section id="ev-page" class="ev-page">
-      <div class="hero">
-        <div>
-          <p class="eyebrow">Programok Kalocsán</p>
-          <h1>Mihez lenne kedved?</h1>
+      <aside class="ev-side" id="filter-side" aria-label="Szűrők"></aside>
+      <div class="ev-main">
+        <div class="ev-head">
+          <h1><span id="ev-month"></span><span class="sr-only"> – programok Kalocsán</span></h1>
+          <label class="search" id="ev-search">${icon('search')}<input id="ev-q" type="search" placeholder="Keresés: pl. koncert, könyvtár" aria-label="Keresés a programok között"></label>
         </div>
-        <label class="search" id="ev-search">${icon('search')}<input id="ev-q" type="search" placeholder="Keresés: pl. koncert, könyvtár, farsang" aria-label="Keresés a programok között"></label>
-      </div>
-      <div class="tiles" role="group" aria-label="Kiemelt programtípusok">${FEATURED_CATEGORIES.map(([id, label]) => {
-        const theme = eventTheme(id);
-        return `<button type="button" class="tile ${theme.cls}" data-cat="${id}" aria-pressed="false">${icon(theme.icon, 24)}<span><b>${esc(label)}</b><small data-tile-count="${id}"></small></span></button>`;
-      }).join('')}</div>
-      <div class="ev-layout">
-        <aside class="ev-side" aria-label="Szűrők">
-          <div class="week" id="ev-week" role="group" aria-label="Válassz napot"></div>
-          <div id="filter-side"></div>
-        </aside>
-        <div class="ev-main">
+        <div class="week" id="ev-week" role="group" aria-label="Válassz napot"></div>
+        <div class="ev-controls">
+          <div class="ev-toolbar">
+            <button type="button" class="chip outline filter-btn" id="filter-open" aria-haspopup="dialog">${icon('list-filter', 18)}<span id="filter-label">Szűrők</span></button>
+            <div id="ev-count" class="result-count" aria-live="polite"></div>
+            <div class="segmented" role="group" aria-label="Nézet">
+              <button type="button" data-view="list" aria-pressed="true">Lista</button>
+              <button type="button" data-view="map" aria-pressed="false">Térkép</button>
+            </div>
+          </div>
           <div class="chips ev-cats" role="group" aria-label="Program típusa">
-            <button type="button" class="chip outline" data-open-filters aria-haspopup="dialog">${icon('sliders-horizontal', 18)}Szűrők<span class="filter-count" data-filter-count hidden></span></button>
             <button type="button" class="chip" data-cat-all aria-pressed="true">Mind</button>
-            ${categoryChips()}
+            ${EVENT_CATEGORIES.map((c) => `<button type="button" class="chip cat ${eventTheme(c.id).cls}" data-cat="${c.id}" aria-pressed="false"><span class="dot" aria-hidden="true"></span>${esc(c.label)}</button>`).join('')}
           </div>
-          <div class="ev-controls">
-            <div class="ev-toolbar">
-              <div id="ev-count" class="result-count" aria-live="polite"></div>
-              <div class="segmented" role="group" aria-label="Nézet">
-                <button type="button" data-view="list" aria-pressed="true">Lista</button>
-                <button type="button" data-view="map" aria-pressed="false">Térkép</button>
-              </div>
-            </div>
-            <div class="chips map-quick" role="group" aria-label="Gyorsszűrők">
-              <button type="button" class="chip" data-quick="today" aria-pressed="false">Ma</button>
-              <button type="button" class="chip" data-quick="weekend" aria-pressed="false">Hétvégén</button>
-              <button type="button" class="chip" data-quick="free" aria-pressed="false">Ingyenes</button>
-              <button type="button" class="chip" data-quick="day" aria-pressed="true" hidden></button>
-              <button type="button" class="chip" data-open-filters aria-haspopup="dialog">${icon('sliders-horizontal', 18)}Szűrők<span class="filter-count" data-filter-count hidden></span></button>
-            </div>
+          <div class="chips map-quick" role="group" aria-label="Gyorsszűrők">
+            <button type="button" class="chip" data-quick="today" aria-pressed="false">Ma</button>
+            <button type="button" class="chip" data-quick="weekend" aria-pressed="false">Hétvégén</button>
+            <button type="button" class="chip" data-quick="free" aria-pressed="false">Ingyenes</button>
+            <button type="button" class="chip" data-quick="day" aria-pressed="true" hidden></button>
           </div>
-          <div class="map-wrap" id="ev-map-wrap" hidden>
-            <div id="ev-map" class="map" role="region" aria-label="Programok térképe"></div>
-            <p class="map-note" id="ev-map-note" hidden></p>
-            <div id="ev-map-card" aria-live="polite"></div>
-          </div>
-          <div id="ev-list" class="ev-list"></div>
         </div>
+        <div class="map-wrap" id="ev-map-wrap" hidden>
+          <div id="ev-map" class="map" role="region" aria-label="Programok térképe"></div>
+          <p class="map-note" id="ev-map-note" hidden></p>
+          <div id="ev-map-card" aria-live="polite"></div>
+        </div>
+        <div id="ev-list" class="ev-list"></div>
       </div>
-      <dialog id="filter-dialog" class="sheet" aria-labelledby="filter-title">
-        <div class="sheet-inner">
-          <button class="sheet-close" type="button" aria-label="Bezárás" data-close-filters>${icon('x')}</button>
-          <h2 id="filter-title">Szűrők</h2>
-          <div id="filter-slot">
-            <div id="filter-panel" class="filter-panel">
-              <h3 class="filter-label">Időszak</h3>
-              <div class="chips wrap" role="group" aria-label="Időszak">${WHEN_OPTIONS.map(([k, l]) => `<button type="button" class="chip" data-when="${k}" aria-pressed="false">${l}</button>`).join('')}</div>
-              <div class="dialog-only">
-                <h3 class="filter-label">Program típusa</h3>
-                <div class="chips wrap" role="group" aria-label="Program típusa">${categoryChips()}</div>
-              </div>
-              ${ENABLED_TOWNS.length > 1 ? `<label class="filter-label" for="ev-town">Település</label><select id="ev-town" class="compact"><option value="">Minden település</option>${ENABLED_TOWNS.map((t) => `<option>${esc(t)}</option>`).join('')}</select>` : ''}
-              <label class="filter-label" for="ev-age">Korosztály</label>
-              <select id="ev-age" class="compact"><option value="">Minden korosztály</option>${AGE_GROUPS.map((a) => `<option value="${a.id}">${esc(a.label)}</option>`).join('')}</select>
-              <label class="toggle"><input id="ev-free" type="checkbox"> Csak ingyenes</label>
-              <button type="button" class="btn ghost block" id="ev-reset">Szűrők törlése</button>
-            </div>
-          </div>
-          <button type="button" class="btn block" data-close-filters id="filter-apply">Találatok megnézése</button>
-        </div>
+      <dialog id="filter-dialog" class="sheet filter-sheet" aria-labelledby="filter-title">
+        <button type="button" class="sheet-handle" data-close-filters aria-label="Szűrők bezárása"></button>
+        <div id="filter-slot">${filterPanelHtml()}</div>
+        <div class="filter-foot"><button type="button" class="btn block" id="filter-apply" data-close-filters></button></div>
       </dialog>
     </section>`;
 }
@@ -307,15 +308,33 @@ function renderEvents() {
     ui.venue = null;
     view.innerHTML = eventsPageHtml();
     $('#ev-q').addEventListener('input', (e) => { state.f.q = e.target.value; drawEvents(); });
-    const setWhen = (when) => { ui.day = ''; state.f.when = when; drawEvents(); };
-    view.querySelectorAll('[data-when]').forEach((b) => b.addEventListener('click', () => setWhen(b.dataset.when)));
+    const setWhen = (when) => { ui.day = ''; state.f.when = when; $('#ev-date').hidden = true; drawEvents(); };
+    view.querySelectorAll('[data-when]').forEach((b) => b.addEventListener('click', () => {
+      setWhen(b.getAttribute('aria-pressed') === 'true' ? 'all' : b.dataset.when);
+    }));
+    const pickDay = (day) => { state.f.when = 'all'; ui.day = day; drawEvents(); };
+    const dateInput = $('#ev-date');
+    dateInput.min = today();
+    $('#ev-date-toggle').addEventListener('click', () => {
+      if (ui.day) { setWhen('all'); return; }
+      dateInput.hidden = !dateInput.hidden;
+      $('#ev-date-toggle').setAttribute('aria-expanded', String(!dateInput.hidden));
+      if (!dateInput.hidden) dateInput.focus();
+    });
+    dateInput.addEventListener('change', () => {
+      if (dateInput.value >= today()) pickDay(dateInput.value);
+      else if (ui.day) setWhen('all');
+    });
     view.querySelectorAll('[data-cat]').forEach((b) => b.addEventListener('click', () => {
       const id = b.dataset.cat;
       if (state.f.cats.has(id)) state.f.cats.delete(id); else state.f.cats.add(id);
       drawEvents();
     }));
     $('[data-cat-all]').addEventListener('click', () => { state.f.cats.clear(); drawEvents(); });
-    $('#ev-age').addEventListener('change', (e) => { state.f.age = e.target.value; drawEvents(); });
+    view.querySelectorAll('[data-ev-age]').forEach((b) => b.addEventListener('click', () => {
+      state.f.age = state.f.age === b.dataset.evAge ? '' : b.dataset.evAge;
+      drawEvents();
+    }));
     $('#ev-free').addEventListener('change', (e) => { state.f.free = e.target.checked; drawEvents(); });
     $('#ev-town')?.addEventListener('change', (e) => { state.f.town = e.target.value; drawEvents(); });
     $('#ev-list').addEventListener('click', (e) => {
@@ -329,7 +348,7 @@ function renderEvents() {
       // Today and tomorrow use the existing period filter; other days narrow the full list.
       if (day === today()) setWhen('today');
       else if (day === addDays(today(), 1)) setWhen('tomorrow');
-      else { state.f.when = 'all'; ui.day = day; drawEvents(); }
+      else pickDay(day);
     });
     view.querySelectorAll('[data-quick]').forEach((b) => b.addEventListener('click', () => {
       const k = b.dataset.quick;
@@ -339,7 +358,7 @@ function renderEvents() {
     }));
     $('#ev-reset').addEventListener('click', () => {
       state.f.cats.clear();
-      state.f.age = $('#ev-age').value = '';
+      state.f.age = '';
       state.f.free = $('#ev-free').checked = false;
       if ($('#ev-town')) state.f.town = $('#ev-town').value = '';
       setWhen('all');
@@ -352,7 +371,7 @@ function renderEvents() {
       placeFilters();
       drawEvents();
     }));
-    view.querySelectorAll('[data-open-filters]').forEach((b) => b.addEventListener('click', () => $('#filter-dialog').showModal()));
+    $('#filter-open').addEventListener('click', () => { $('#filter-dialog').showModal(); $('#filter-slot').scrollTop = 0; });
     $('#filter-dialog').addEventListener('click', (e) => {
       if (e.target.id === 'filter-dialog' || e.target.closest('[data-close-filters]')) $('#filter-dialog').close();
     });
@@ -363,14 +382,13 @@ function renderEvents() {
     });
     $('#ev-q').value = state.f.q;
     $('#ev-search').classList.toggle('open', !!state.f.q);
-    $('#ev-age').value = state.f.age;
     $('#ev-free').checked = state.f.free;
     placeFilters();
   }
   drawEvents();
 }
 
-// The filter controls sit in the sidebar on wide screens and in a bottom sheet otherwise.
+// The filter controls sit in the sidebar of the wide list view and in a sheet otherwise.
 function placeFilters() {
   if (!$('#ev-page')) return;
   const inSidebar = wideScreen.matches && ui.view === 'list';
@@ -395,6 +413,7 @@ function drawFilterState() {
   const press = (sel, on) => document.querySelectorAll(sel).forEach((b) => b.setAttribute('aria-pressed', String(on(b))));
   const { when, cats, age, free, town } = state.f;
   press('[data-when]', (b) => !ui.day && b.dataset.when === when);
+  press('[data-ev-age]', (b) => b.dataset.evAge === age);
   press('[data-cat]', (b) => cats.has(b.dataset.cat));
   press('[data-cat-all]', () => !cats.size);
   press('[data-view]', (b) => b.dataset.view === ui.view);
@@ -403,10 +422,18 @@ function drawFilterState() {
   dayChip.hidden = !ui.day;
   dayChip.innerHTML = ui.day ? `${shortDate(ui.day)}${icon('x', 16)}<span class="sr-only">nap szűrésének törlése</span>` : '';
   const active = cats.size + [ui.day || when !== 'all', age, free, town].filter(Boolean).length;
-  document.querySelectorAll('[data-filter-count]').forEach((el) => { el.hidden = !active; el.textContent = active; });
-  document.querySelectorAll('[data-tile-count]').forEach((el) => {
-    el.textContent = state.loaded ? `${state.events.filter((e) => e.category === el.dataset.tileCount).length} program` : '…';
-  });
+  $('#filter-label').textContent = active ? `Szűrők · ${active}` : 'Szűrők';
+  $('#filter-open').classList.toggle('active', active > 0);
+  $('#ev-reset').disabled = !active;
+
+  const dateToggle = $('#ev-date-toggle');
+  dateToggle.setAttribute('aria-pressed', String(!!ui.day));
+  dateToggle.textContent = ui.day ? shortDate(ui.day) : 'Dátum…';
+  $('#ev-date').value = ui.day;
+  if (ui.day) $('#ev-date').hidden = false;
+  dateToggle.setAttribute('aria-expanded', String(!$('#ev-date').hidden));
+  const month = MONTHS[Number((selectedDay() || today()).slice(5, 7)) - 1];
+  $('#ev-month').textContent = month[0].toUpperCase() + month.slice(1);
 
   const week = $('#ev-week');
   const focused = week.contains(document.activeElement) ? document.activeElement.dataset.pickDay : '';
@@ -435,6 +462,7 @@ function drawEvents() {
   if (!state.loaded) { list.innerHTML = '<p class="empty">Betöltés…</p>'; if (isMap) drawMap([]); return; }
   const items = visibleEvents().sort((a, b) => (a.showDate + (a.startTime || '99')).localeCompare(b.showDate + (b.startTime || '99')));
   $('#ev-count').textContent = `${items.length} program`;
+  $('#filter-apply').textContent = `${items.length} program mutatása`;
   if (isMap) drawMap(items);
   if (!items.length) {
     list.innerHTML = `<div class="empty"><b>Nincs a szűrésnek megfelelő program.</b>
