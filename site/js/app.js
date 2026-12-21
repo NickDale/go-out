@@ -4,6 +4,11 @@
 import {
   EVENT_CATEGORIES, RECURRING_CATEGORIES, AGE_GROUPS, ENABLED_TOWNS, WEEKDAYS,
 } from '../shared/categories.js';
+import { icon } from './icons.js';
+import { DONATE_URL } from './links.js';
+import { createEventMap, groupByVenue } from './map.js';
+import { FEATURED_CATEGORIES, eventTheme, recurringTheme } from './theme.js';
+import { directionsUrl } from './venues.js';
 
 const CFG = window.APP_CONFIG || {};
 const DEMO = !CFG.apiUrl;
@@ -19,6 +24,8 @@ const state = {
   r: { ages: new Set(), cat: '', day: 0, q: '', mode: 'inst' },
   submitMethod: 'photo',
 };
+// Presentation-only state of the events page: list/map view, day picked in the week strip, map selection.
+const ui = { view: 'list', day: '', venue: null, index: 0 };
 
 // ---------- Utilities ----------
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -136,6 +143,7 @@ const routes = {
   beallitasok: renderPrefs,
   adatvedelem: renderPrivacy,
   rolunk: renderAbout,
+  bemutatkozas: renderIntro,
 };
 
 function route() {
@@ -185,7 +193,7 @@ function filteredEvents() {
 
 function statusBadges(item, { recurring = false } = {}) {
   const b = [];
-  if (item.status === 'verified') b.push('<span class="badge ok" title="Hivatalos forrásból vagy több független beküldésből">✓ Megerősített</span>');
+  if (item.status === 'verified') b.push(`<span class="badge ok" title="Hivatalos forrásból vagy több független beküldésből">${icon('check', 12)}Megerősített</span>`);
   else if (item.status === 'unconfirmed') b.push('<span class="badge warn" title="Az automatikus ellenőrzés nem volt biztos benne">Nem megerősített</span>');
   else if ((item.sources || []).length >= 2) b.push(`<span class="badge">${item.sources.length} forrás erősíti</span>`);
   if (recurring && item.stale) b.push('<span class="badge warn">Lehet, hogy már nem aktuális</span>');
@@ -195,45 +203,118 @@ function statusBadges(item, { recurring = false } = {}) {
 
 function eventCard(e) {
   const c = cat(e.category);
+  const theme = eventTheme(e.category);
   const multi = e.endDate && e.endDate !== e.date;
   const when = multi
     ? `${shortDate(e.date)}<small>– ${shortDate(e.endDate)}</small>`
-    : (e.startTime ? `${esc(e.startTime)}<small>${e.endTime ? `– ${esc(e.endTime)}` : ''}</small>` : 'Egész<small>nap</small>');
-  return `<button class="card" type="button" data-event="${esc(e.id)}">
-    <div class="when">${when}</div>
-    <div>
-      <h3>${esc(e.title)}</h3>
-      <div class="meta">${c.icon} ${esc(c.label)}${e.venue ? ` · ${esc(e.venue)}` : ''}${ENABLED_TOWNS.length > 1 ? ` · ${esc(e.town)}` : ''}</div>
-      <div class="badges">${statusBadges(e)}</div>
-    </div>
+    : (e.startTime ? `${esc(e.startTime)}${e.endTime ? `<small>–${esc(e.endTime)}</small>` : ''}` : 'Egész<small>nap</small>');
+  const ages = (e.ageGroups || []).map((a) => `<span class="badge">${esc(ageLabel(a))}</span>`).join('');
+  return `<button class="card ${theme.cls}" type="button" data-event="${esc(e.id)}">
+    <span class="when${multi ? ' multi' : ''}">${when}</span>
+    <span class="card-body">
+      <span class="card-title">${esc(e.title)}</span>
+      <span class="meta">${esc(c.label)}${e.venue ? ` · ${esc(e.venue)}` : ''}${ENABLED_TOWNS.length > 1 ? ` · ${esc(e.town)}` : ''}</span>
+      <span class="badges">${ages}${statusBadges(e)}</span>
+    </span>
   </button>`;
+}
+
+const WHEN_OPTIONS = [['all', 'Mind'], ['today', 'Ma'], ['tomorrow', 'Holnap'], ['weekend', 'Hétvégén'], ['thisweek', 'Ezen a héten'], ['nextweek', 'Jövő héten']];
+const DAY_LETTERS = ['', 'H', 'K', 'Sze', 'Cs', 'P', 'Sz', 'V'];
+const wideScreen = window.matchMedia('(min-width: 900px)');
+let eventMap = null; // Promise of the map belonging to the current events page.
+
+const categoryChips = () => EVENT_CATEGORIES.map((c) => `<button type="button" class="chip cat ${eventTheme(c.id).cls}" data-cat="${c.id}" aria-pressed="false"><span class="dot" aria-hidden="true"></span>${esc(c.label)}</button>`).join('');
+
+function eventsPageHtml() {
+  return `<section id="ev-page" class="ev-page">
+      <div class="hero">
+        <div>
+          <p class="eyebrow">Programok Kalocsán</p>
+          <h1>Mihez lenne kedved?</h1>
+        </div>
+        <label class="search" id="ev-search">${icon('search')}<input id="ev-q" type="search" placeholder="Keresés: pl. koncert, könyvtár, farsang" aria-label="Keresés a programok között"></label>
+      </div>
+      <div class="tiles" role="group" aria-label="Kiemelt programtípusok">${FEATURED_CATEGORIES.map(([id, label]) => {
+        const theme = eventTheme(id);
+        return `<button type="button" class="tile ${theme.cls}" data-cat="${id}" aria-pressed="false">${icon(theme.icon, 24)}<span><b>${esc(label)}</b><small data-tile-count="${id}"></small></span></button>`;
+      }).join('')}</div>
+      <div class="ev-layout">
+        <aside class="ev-side" aria-label="Szűrők">
+          <div class="week" id="ev-week" role="group" aria-label="Válassz napot"></div>
+          <div id="filter-side"></div>
+        </aside>
+        <div class="ev-main">
+          <div class="chips ev-cats" role="group" aria-label="Program típusa">
+            <button type="button" class="chip outline" data-open-filters aria-haspopup="dialog">${icon('sliders-horizontal', 18)}Szűrők<span class="filter-count" data-filter-count hidden></span></button>
+            <button type="button" class="chip" data-cat-all aria-pressed="true">Mind</button>
+            ${categoryChips()}
+          </div>
+          <div class="ev-controls">
+            <div class="ev-toolbar">
+              <div id="ev-count" class="result-count" aria-live="polite"></div>
+              <div class="segmented" role="group" aria-label="Nézet">
+                <button type="button" data-view="list" aria-pressed="true">Lista</button>
+                <button type="button" data-view="map" aria-pressed="false">Térkép</button>
+              </div>
+            </div>
+            <div class="chips map-quick" role="group" aria-label="Gyorsszűrők">
+              <button type="button" class="chip" data-quick="today" aria-pressed="false">Ma</button>
+              <button type="button" class="chip" data-quick="weekend" aria-pressed="false">Hétvégén</button>
+              <button type="button" class="chip" data-quick="free" aria-pressed="false">Ingyenes</button>
+              <button type="button" class="chip" data-quick="day" aria-pressed="true" hidden></button>
+              <button type="button" class="chip" data-open-filters aria-haspopup="dialog">${icon('sliders-horizontal', 18)}Szűrők<span class="filter-count" data-filter-count hidden></span></button>
+            </div>
+          </div>
+          <div class="map-wrap" id="ev-map-wrap" hidden>
+            <div id="ev-map" class="map" role="region" aria-label="Programok térképe"></div>
+            <p class="map-note" id="ev-map-note" hidden></p>
+            <div id="ev-map-card" aria-live="polite"></div>
+          </div>
+          <div id="ev-list" class="ev-list"></div>
+        </div>
+      </div>
+      <dialog id="filter-dialog" class="sheet" aria-labelledby="filter-title">
+        <div class="sheet-inner">
+          <button class="sheet-close" type="button" aria-label="Bezárás" data-close-filters>${icon('x')}</button>
+          <h2 id="filter-title">Szűrők</h2>
+          <div id="filter-slot">
+            <div id="filter-panel" class="filter-panel">
+              <h3 class="filter-label">Időszak</h3>
+              <div class="chips wrap" role="group" aria-label="Időszak">${WHEN_OPTIONS.map(([k, l]) => `<button type="button" class="chip" data-when="${k}" aria-pressed="false">${l}</button>`).join('')}</div>
+              <div class="dialog-only">
+                <h3 class="filter-label">Program típusa</h3>
+                <div class="chips wrap" role="group" aria-label="Program típusa">${categoryChips()}</div>
+              </div>
+              ${ENABLED_TOWNS.length > 1 ? `<label class="filter-label" for="ev-town">Település</label><select id="ev-town" class="compact"><option value="">Minden település</option>${ENABLED_TOWNS.map((t) => `<option>${esc(t)}</option>`).join('')}</select>` : ''}
+              <label class="filter-label" for="ev-age">Korosztály</label>
+              <select id="ev-age" class="compact"><option value="">Minden korosztály</option>${AGE_GROUPS.map((a) => `<option value="${a.id}">${esc(a.label)}</option>`).join('')}</select>
+              <label class="toggle"><input id="ev-free" type="checkbox"> Csak ingyenes</label>
+              <button type="button" class="btn ghost block" id="ev-reset">Szűrők törlése</button>
+            </div>
+          </div>
+          <button type="button" class="btn block" data-close-filters id="filter-apply">Találatok megnézése</button>
+        </div>
+      </dialog>
+    </section>`;
 }
 
 function renderEvents() {
   const view = $('#view');
   if (!view.querySelector('#ev-page')) {
-    const whenOpts = [['all', 'Mind'], ['today', 'Ma'], ['tomorrow', 'Holnap'], ['weekend', 'Hétvégén'], ['thisweek', 'Ezen a héten'], ['nextweek', 'Jövő héten']];
-    view.innerHTML = `<section id="ev-page">
-      <h1>Programok Kalocsán</h1>
-      <p class="lead">Koncertek, előadások, gyerekprogramok és minden, ami a városban történik.</p>
-      <label class="search"><span aria-hidden="true">🔎</span><input id="ev-q" type="search" placeholder="Keresés: pl. koncert, könyvtár, farsang" aria-label="Keresés a programok között"></label>
-      <div class="chips" role="group" aria-label="Időszak">${whenOpts.map(([k, l]) => `<button class="chip" data-when="${k}" aria-pressed="false">${l}</button>`).join('')}</div>
-      <div class="chips" role="group" aria-label="Program típusa">${EVENT_CATEGORIES.map((c) => `<button class="chip cat" data-cat="${c.id}" aria-pressed="false">${c.icon} ${esc(c.label)}</button>`).join('')}</div>
-      <div class="filter-row">
-        ${ENABLED_TOWNS.length > 1 ? `<select id="ev-town" class="compact" aria-label="Település"><option value="">Minden település</option>${ENABLED_TOWNS.map((t) => `<option>${esc(t)}</option>`).join('')}</select>` : ''}
-        <select id="ev-age" class="compact" aria-label="Korosztály"><option value="">Minden korosztály</option>${AGE_GROUPS.map((a) => `<option value="${a.id}">${esc(a.label)}</option>`).join('')}</select>
-        <label class="toggle"><input id="ev-free" type="checkbox"> Csak ingyenes</label>
-      </div>
-      <div id="ev-count" class="result-count" aria-live="polite"></div>
-      <div id="ev-list"></div>
-    </section>`;
+    eventMap?.then((m) => m?.destroy()).catch(() => {});
+    eventMap = null;
+    ui.venue = null;
+    view.innerHTML = eventsPageHtml();
     $('#ev-q').addEventListener('input', (e) => { state.f.q = e.target.value; drawEvents(); });
-    view.querySelectorAll('[data-when]').forEach((b) => b.addEventListener('click', () => { state.f.when = b.dataset.when; drawEvents(); }));
+    const setWhen = (when) => { ui.day = ''; state.f.when = when; drawEvents(); };
+    view.querySelectorAll('[data-when]').forEach((b) => b.addEventListener('click', () => setWhen(b.dataset.when)));
     view.querySelectorAll('[data-cat]').forEach((b) => b.addEventListener('click', () => {
       const id = b.dataset.cat;
       if (state.f.cats.has(id)) state.f.cats.delete(id); else state.f.cats.add(id);
       drawEvents();
     }));
+    $('[data-cat-all]').addEventListener('click', () => { state.f.cats.clear(); drawEvents(); });
     $('#ev-age').addEventListener('change', (e) => { state.f.age = e.target.value; drawEvents(); });
     $('#ev-free').addEventListener('change', (e) => { state.f.free = e.target.checked; drawEvents(); });
     $('#ev-town')?.addEventListener('change', (e) => { state.f.town = e.target.value; drawEvents(); });
@@ -241,20 +322,120 @@ function renderEvents() {
       const card = e.target.closest('[data-event]');
       if (card) location.hash = `program/${card.dataset.event}`;
     });
+    $('#ev-week').addEventListener('click', (e) => {
+      const day = e.target.closest('[data-pick-day]')?.dataset.pickDay;
+      if (!day) return;
+      if (day === selectedDay()) { setWhen('all'); return; }
+      // Today and tomorrow use the existing period filter; other days narrow the full list.
+      if (day === today()) setWhen('today');
+      else if (day === addDays(today(), 1)) setWhen('tomorrow');
+      else { state.f.when = 'all'; ui.day = day; drawEvents(); }
+    });
+    view.querySelectorAll('[data-quick]').forEach((b) => b.addEventListener('click', () => {
+      const k = b.dataset.quick;
+      if (k === 'free') { state.f.free = !state.f.free; $('#ev-free').checked = state.f.free; drawEvents(); }
+      else if (k === 'day' || state.f.when === k) setWhen('all');
+      else setWhen(k);
+    }));
+    $('#ev-reset').addEventListener('click', () => {
+      state.f.cats.clear();
+      state.f.age = $('#ev-age').value = '';
+      state.f.free = $('#ev-free').checked = false;
+      if ($('#ev-town')) state.f.town = $('#ev-town').value = '';
+      setWhen('all');
+    });
+    view.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => {
+      if (ui.view === b.dataset.view) return;
+      ui.view = b.dataset.view;
+      $('#ev-search').classList.toggle('open', !!state.f.q);
+      window.scrollTo(0, 0);
+      placeFilters();
+      drawEvents();
+    }));
+    view.querySelectorAll('[data-open-filters]').forEach((b) => b.addEventListener('click', () => $('#filter-dialog').showModal()));
+    $('#filter-dialog').addEventListener('click', (e) => {
+      if (e.target.id === 'filter-dialog' || e.target.closest('[data-close-filters]')) $('#filter-dialog').close();
+    });
+    $('#ev-map-card').addEventListener('click', (e) => {
+      const step = e.target.closest('[data-step]')?.dataset.step;
+      if (step) { ui.index += Number(step); drawMapCard(); $(`#ev-map-card [data-step="${step}"]`)?.focus(); }
+      if (e.target.closest('[data-close-card]')) selectVenue(null);
+    });
     $('#ev-q').value = state.f.q;
+    $('#ev-search').classList.toggle('open', !!state.f.q);
     $('#ev-age').value = state.f.age;
     $('#ev-free').checked = state.f.free;
+    placeFilters();
   }
   drawEvents();
 }
 
+// The filter controls sit in the sidebar on wide screens and in a bottom sheet otherwise.
+function placeFilters() {
+  if (!$('#ev-page')) return;
+  const inSidebar = wideScreen.matches && ui.view === 'list';
+  $(inSidebar ? '#filter-side' : '#filter-slot').append($('#filter-panel'));
+  if (inSidebar && $('#filter-dialog').open) $('#filter-dialog').close();
+}
+
+function selectedDay() {
+  if (ui.day) return ui.day;
+  if (state.f.when === 'today') return today();
+  return state.f.when === 'tomorrow' ? addDays(today(), 1) : '';
+}
+
+const isOnDay = (e, day) => e.date <= day && (e.endDate || e.date) >= day;
+
+function visibleEvents() {
+  const items = filteredEvents();
+  return ui.day ? items.filter((e) => isOnDay(e, ui.day)).map((e) => ({ ...e, showDate: ui.day })) : items;
+}
+
+function drawFilterState() {
+  const press = (sel, on) => document.querySelectorAll(sel).forEach((b) => b.setAttribute('aria-pressed', String(on(b))));
+  const { when, cats, age, free, town } = state.f;
+  press('[data-when]', (b) => !ui.day && b.dataset.when === when);
+  press('[data-cat]', (b) => cats.has(b.dataset.cat));
+  press('[data-cat-all]', () => !cats.size);
+  press('[data-view]', (b) => b.dataset.view === ui.view);
+  press('[data-quick]', (b) => ({ free, day: true })[b.dataset.quick] ?? (!ui.day && when === b.dataset.quick));
+  const dayChip = $('[data-quick="day"]');
+  dayChip.hidden = !ui.day;
+  dayChip.innerHTML = ui.day ? `${shortDate(ui.day)}${icon('x', 16)}<span class="sr-only">nap szűrésének törlése</span>` : '';
+  const active = cats.size + [ui.day || when !== 'all', age, free, town].filter(Boolean).length;
+  document.querySelectorAll('[data-filter-count]').forEach((el) => { el.hidden = !active; el.textContent = active; });
+  document.querySelectorAll('[data-tile-count]').forEach((el) => {
+    el.textContent = state.loaded ? `${state.events.filter((e) => e.category === el.dataset.tileCount).length} program` : '…';
+  });
+
+  const week = $('#ev-week');
+  const focused = week.contains(document.activeElement) ? document.activeElement.dataset.pickDay : '';
+  week.innerHTML = Array.from({ length: 7 }, (_, i) => {
+    const day = addDays(today(), i);
+    const n = state.events.filter((e) => isOnDay(e, day)).length;
+    const wd = isoWeekday(day);
+    return `<button type="button" class="day" data-pick-day="${day}" aria-pressed="${day === selectedDay()}" aria-label="${MONTHS[Number(day.slice(5, 7)) - 1]} ${Number(day.slice(8, 10))}., ${WEEKDAYS[wd].toLowerCase()}, ${n ? `${n} program` : 'nincs program'}">
+      <span>${DAY_LETTERS[wd]}</span><b>${Number(day.slice(8, 10))}</b><i class="${n ? 'has' : ''}"></i></button>`;
+  }).join('');
+  if (focused) $(`[data-pick-day="${focused}"]`)?.focus();
+}
+
+function dayHeading(day) {
+  const d = fmtDay(day);
+  const [main, sub] = d.sub ? [d.main, d.sub] : d.main.split(', ');
+  return `<h2 class="day-head">${esc(main)} <small>· ${esc(sub)}</small></h2>`;
+}
+
 function drawEvents() {
-  document.querySelectorAll('[data-when]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.when === state.f.when)));
-  document.querySelectorAll('[data-cat]').forEach((b) => b.setAttribute('aria-pressed', String(state.f.cats.has(b.dataset.cat))));
+  drawFilterState();
+  const isMap = ui.view === 'map';
+  $('#ev-page').classList.toggle('is-map', isMap);
+  $('#ev-map-wrap').hidden = !isMap;
   const list = $('#ev-list');
-  if (!state.loaded) { list.innerHTML = '<p class="empty">Betöltés…</p>'; return; }
-  const items = filteredEvents().sort((a, b) => (a.showDate + (a.startTime || '99')).localeCompare(b.showDate + (b.startTime || '99')));
-  $('#ev-count').textContent = items.length ? `${items.length} program` : '';
+  if (!state.loaded) { list.innerHTML = '<p class="empty">Betöltés…</p>'; if (isMap) drawMap([]); return; }
+  const items = visibleEvents().sort((a, b) => (a.showDate + (a.startTime || '99')).localeCompare(b.showDate + (b.startTime || '99')));
+  $('#ev-count').textContent = `${items.length} program`;
+  if (isMap) drawMap(items);
   if (!items.length) {
     list.innerHTML = `<div class="empty"><b>Nincs a szűrésnek megfelelő program.</b>
       Próbálj másik időszakot vagy típust – vagy ha tudsz egy programról, <a href="#bekuldes">küldd be</a>!</div>`;
@@ -265,11 +446,91 @@ function drawEvents() {
     if (!groups.has(e.showDate)) groups.set(e.showDate, []);
     groups.get(e.showDate).push(e);
   }
-  list.innerHTML = [...groups].map(([day, evs]) => {
-    const d = fmtDay(day);
-    return `<h2 class="day-head">${esc(d.main)}${d.sub ? `<small>${esc(d.sub)}</small>` : ''}</h2>
-      <div class="cards">${evs.map(eventCard).join('')}</div>`;
-  }).join('');
+  list.innerHTML = [...groups].map(([day, evs]) => `<section class="day-group${evs.length > 1 ? ' wide' : ''}">${dayHeading(day)}<div class="cards">${evs.map(eventCard).join('')}</div></section>`).join('');
+}
+
+// ---------- Map view ----------
+let mapGroups = [];
+
+function sizeMap() {
+  const wrap = $('#ev-map-wrap');
+  if (!wrap || wrap.hidden) return;
+  $('#ev-page').style.setProperty('--map-top', `${Math.round(wrap.getBoundingClientRect().top + window.scrollY)}px`);
+  eventMap?.then((m) => m?.resize()).catch(() => {});
+}
+
+function drawMap(items) {
+  const { groups, unknown } = groupByVenue(items);
+  mapGroups = groups;
+  if (!groups.some((g) => g.key === ui.venue)) { ui.venue = null; ui.index = 0; }
+  const note = $('#ev-map-note');
+  const text = !state.loaded ? '' : !items.length ? 'Nincs a szűrésnek megfelelő program.'
+    : unknown.length ? `${unknown.length} program helyszíne nincs a térképen, a listában megtalálod.` : '';
+  note.textContent = text;
+  note.hidden = !text;
+  sizeMap();
+  const container = $('#ev-map');
+  eventMap ??= createEventMap(container, {
+    markerInfo: (g) => ({
+      cls: eventTheme(g.events[0].category).cls,
+      label: g.events.length > 1 ? `${g.events[0].venue}: ${g.events.length} program` : `${g.events[0].title}, ${g.events[0].venue}`,
+    }),
+    onSelect: selectVenue,
+  });
+  eventMap.then((m) => {
+    if (!m || !container.isConnected) return;
+    m.draw(mapGroups, ui.venue);
+    m.reveal(mapGroups);
+  }).catch(() => {
+    if (container.isConnected) container.innerHTML = '<p class="empty">A térkép most nem tölthető be. A programokat a listában megtalálod.</p>';
+    eventMap = null;
+  });
+  drawMapCard();
+}
+
+function selectVenue(key) {
+  ui.venue = key;
+  ui.index = 0;
+  drawMapCard();
+  eventMap?.then((m) => {
+    m?.draw(mapGroups, ui.venue);
+    const group = mapGroups.find((g) => g.key === key);
+    if (group) m?.panTo(group);
+  }).catch(() => {});
+}
+
+function drawMapCard() {
+  const group = mapGroups.find((g) => g.key === ui.venue);
+  $('#ev-map-wrap').classList.toggle('has-card', !!group);
+  if (!group) { $('#ev-map-card').innerHTML = ''; return; }
+  const n = group.events.length;
+  ui.index = (ui.index + n) % n;
+  const e = group.events[ui.index];
+  $('#ev-map-card').innerHTML = `<article class="map-card ${eventTheme(e.category).cls}">
+    <button type="button" class="icon-btn map-card-close" data-close-card aria-label="Bezárás">${icon('x')}</button>
+    <div class="map-card-main">
+      <div class="date-block"><span>${esc(WEEKDAYS[isoWeekday(e.showDate)].slice(0, 3).toUpperCase())}</span><b>${Number(e.showDate.slice(8, 10))}</b></div>
+      <div><h2>${esc(e.title)}</h2><p class="meta">${e.startTime ? `${esc(e.startTime)} · ` : ''}${esc(e.venue)}</p></div>
+    </div>
+    ${n > 1 ? `<div class="map-card-pager">
+      <button type="button" class="icon-btn" data-step="-1" aria-label="Előző program">${icon('chevron-left')}</button>
+      <span>${ui.index + 1} / ${n} program itt</span>
+      <button type="button" class="icon-btn" data-step="1" aria-label="Következő program">${icon('chevron-right')}</button></div>` : ''}
+    <div class="map-card-actions">
+      <a class="btn" href="#program/${esc(e.id)}">Részletek</a>
+      <a class="btn soft" href="${esc(directionsUrl(group.venue))}" target="_blank" rel="noopener">${icon('navigation', 18)}Útvonal</a>
+    </div>
+  </article>`;
+}
+
+// Header search button: go to a page with search if needed, then focus its field.
+function focusSearch() {
+  if (!$('#ev-page') && !$('#rec-page')) { history.pushState(null, '', '#programok'); route(); }
+  const box = $('#ev-search');
+  if (box?.classList.contains('open') && !state.f.q) { box.classList.remove('open'); sizeMap(); if (box.offsetParent === null) return; }
+  box?.classList.add('open');
+  sizeMap();
+  $('#ev-q, #rec-q').focus();
 }
 
 // ---------- Event details ----------
@@ -301,27 +562,27 @@ function openEvent(id) {
   const c = cat(e.category);
   const date = e.endDate && e.endDate !== e.date ? `${fmtDay(e.date).main} – ${fmtDay(e.endDate).main}` : `${fmtDay(e.date).main}${fmtDay(e.date).sub ? ` (${fmtDay(e.date).sub})` : ''}`;
   openSheet(`
-    <p class="meta">${c.icon} ${esc(c.label)}</p>
+    <p class="cat-label ${eventTheme(e.category).cls}">${icon(eventTheme(e.category).icon, 16)}${esc(c.label)}</p>
     <h2 id="sheet-title">${esc(e.title)}</h2>
     <div class="badges">${statusBadges(e)}</div>
     ${e.status === 'unconfirmed' ? '<div class="notice warn">Ezt a programot lakossági beküldésből vettük fel, és az automatikus ellenőrzés nem volt teljesen biztos benne. Indulás előtt érdemes ellenőrizni.</div>' : ''}
     <ul class="facts">
-      <li><span>📅</span><span>${esc(date)}</span></li>
-      ${e.startTime ? `<li><span>🕒</span><span>${esc(e.startTime)}${e.endTime ? ` – ${esc(e.endTime)}` : ''}</span></li>` : ''}
-      <li><span>📍</span><span>${e.venue ? `${esc(e.venue)}, ` : ''}${esc(e.town)}</span></li>
-      ${e.free === true ? '<li><span>💸</span><span>Ingyenes</span></li>' : e.price ? `<li><span>💸</span><span>${esc(e.price)}</span></li>` : ''}
-      ${e.organizer ? `<li><span>👤</span><span>Szervező: ${esc(e.organizer)}</span></li>` : ''}
-      ${(e.ageGroups || []).length ? `<li><span>👪</span><span>${e.ageGroups.map((a) => esc(ageLabel(a))).join(', ')}</span></li>` : ''}
-      ${e.url ? `<li><span>🔗</span><span><a href="${esc(e.url)}" target="_blank" rel="noopener noreferrer nofollow">Részletek a szervező oldalán</a></span></li>` : ''}
+      <li><span>${icon('calendar')}</span><span>${esc(date)}</span></li>
+      ${e.startTime ? `<li><span>${icon('clock')}</span><span>${esc(e.startTime)}${e.endTime ? ` – ${esc(e.endTime)}` : ''}</span></li>` : ''}
+      <li><span>${icon('map-pin')}</span><span>${e.venue ? `${esc(e.venue)}, ` : ''}${esc(e.town)}</span></li>
+      ${e.free === true ? `<li><span>${icon('wallet')}</span><span>Ingyenes</span></li>` : e.price ? `<li><span>${icon('wallet')}</span><span>${esc(e.price)}</span></li>` : ''}
+      ${e.organizer ? `<li><span>${icon('user')}</span><span>Szervező: ${esc(e.organizer)}</span></li>` : ''}
+      ${(e.ageGroups || []).length ? `<li><span>${icon('users')}</span><span>${e.ageGroups.map((a) => esc(ageLabel(a))).join(', ')}</span></li>` : ''}
+      ${e.url ? `<li><span>${icon('link')}</span><span><a href="${esc(e.url)}" target="_blank" rel="noopener noreferrer nofollow">Részletek a szervező oldalán</a></span></li>` : ''}
     </ul>
     ${e.description ? `<p>${esc(e.description)}</p>` : ''}
     <div class="btn-row">
-      <button class="btn" type="button" id="b-ics">📅 Naptárhoz adás</button>
+      <button class="btn" type="button" id="b-ics">${icon('calendar', 18)}Naptárhoz adás</button>
       <button class="btn ghost" type="button" id="b-share">Megosztás</button>
     </div>
     ${sourcesHtml(e)}
     <div id="report-box" style="margin-top:1rem">
-      <button class="btn ghost" type="button" id="b-report">⚠️ Hibás vagy elmaradt programot jelzek</button>
+      <button class="btn ghost" type="button" id="b-report">${icon('triangle-alert', 18)}Hibás vagy elmaradt programot jelzek</button>
     </div>`);
   $('#b-ics').onclick = () => downloadIcs(e);
   $('#b-share').onclick = () => share(e.title, `#program/${e.id}`);
@@ -406,11 +667,11 @@ function renderRecurring() {
     view.innerHTML = `<section id="rec-page">
       <h1>Rendszeres foglalkozások</h1>
       <p class="lead">Heti rendszerességű programok intézményenként és korosztályonként: várandós torna, ovis néptánc, kosárlabda, balett és még sok más.</p>
-      <label class="search"><span aria-hidden="true">🔎</span><input id="rec-q" type="search" placeholder="Keresés: pl. néptánc, óvoda, úszás" aria-label="Keresés a foglalkozások között"></label>
+      <label class="search">${icon('search')}<input id="rec-q" type="search" placeholder="Keresés: pl. néptánc, óvoda, úszás" aria-label="Keresés a foglalkozások között"></label>
       <div class="chips" role="group" aria-label="Korosztály">${AGE_GROUPS.map((a) => `<button class="chip cat" data-age="${a.id}" aria-pressed="false">${esc(a.label)}</button>`).join('')}</div>
       <div class="chips" role="group" aria-label="A hét napja"><button class="chip" data-day="0" aria-pressed="true">Bármely nap</button>${WEEKDAYS.slice(1).map((w, i) => `<button class="chip" data-day="${i + 1}" aria-pressed="false">${w}</button>`).join('')}</div>
       <div class="filter-row">
-        <select id="rec-cat" class="compact" aria-label="Foglalkozás típusa"><option value="">Minden foglalkozás</option>${RECURRING_CATEGORIES.map((c) => `<option value="${c.id}">${c.icon} ${esc(c.label)}</option>`).join('')}</select>
+        <select id="rec-cat" class="compact" aria-label="Foglalkozás típusa"><option value="">Minden foglalkozás</option>${RECURRING_CATEGORIES.map((c) => `<option value="${c.id}">${esc(c.label)}</option>`).join('')}</select>
       </div>
       <div class="segmented" role="group" aria-label="Nézet">
         <button type="button" data-mode="inst" aria-pressed="true">Intézmények szerint</button>
@@ -454,8 +715,8 @@ function drawRecurring() {
     list.innerHTML = `<div class="timetable">${days.map((d) => {
       const slots = items.flatMap((r) => r.schedule.filter((s) => s.weekday === d).map((s) => ({ r, s })))
         .sort((a, b) => String(a.s.start || '99').localeCompare(String(b.s.start || '99')));
-      return `<div class="tt-day"><h3>${WEEKDAYS[d]}</h3>${slots.length ? slots.map(({ r, s }) => `<button type="button" class="tt-item" data-rec="${esc(r.id)}">
-          <b>${esc(s.start || '')}${s.end ? `–${esc(s.end)}` : ''}</b>${rcat(r.category).icon} ${esc(r.title)}<br><span class="meta">${esc(r.institution || r.venue || '')}</span></button>`).join('') : '<p class="hint">–</p>'}</div>`;
+      return `<div class="tt-day"><h3>${WEEKDAYS[d]}</h3>${slots.length ? slots.map(({ r, s }) => `<button type="button" class="tt-item ${recurringTheme(r.category).cls}" data-rec="${esc(r.id)}">
+          <b>${esc(s.start || '')}${s.end ? `–${esc(s.end)}` : ''}</b>${esc(r.title)}<br><span class="meta">${esc(r.institution || r.venue || '')}</span></button>`).join('') : '<p class="hint">–</p>'}</div>`;
     }).join('')}</div>`;
     return;
   }
@@ -473,8 +734,8 @@ function drawRecurring() {
       if (!byAge.has(k)) byAge.set(k, []);
       byAge.get(k).push(r);
     }
-    return `<div class="inst"><h3>🏛️ ${esc(inst)}</h3>${[...byAge].map(([age, rs]) => `<div class="age">${esc(age)}</div>${rs.map((r) => `
-      <button type="button" class="rec-row" data-rec="${esc(r.id)}"><span class="icon" aria-hidden="true">${rcat(r.category).icon}</span>
+    return `<div class="inst"><h3>${icon('landmark')}${esc(inst)}</h3>${[...byAge].map(([age, rs]) => `<div class="age">${esc(age)}</div>${rs.map((r) => `
+      <button type="button" class="rec-row" data-rec="${esc(r.id)}"><span class="rec-icon ${recurringTheme(r.category).cls}">${icon(recurringTheme(r.category).icon)}</span>
         <span><b>${esc(r.title)}</b><span class="meta">${r.schedule.map(slotText).join(', ')}</span>
         <span class="badges">${statusBadges(r, { recurring: true })}</span></span></button>`).join('')}`).join('')}</div>`;
   }).join('');
@@ -489,25 +750,25 @@ function openRecurring(id) {
   const c = rcat(r.category);
   const season = r.seasonFrom || r.seasonTo ? `${r.seasonFrom ? shortDate(r.seasonFrom) : ''} – ${r.seasonTo ? shortDate(r.seasonTo) : ''}` : '';
   openSheet(`
-    <p class="meta">${c.icon} ${esc(c.label)}</p>
+    <p class="cat-label ${recurringTheme(r.category).cls}">${icon(recurringTheme(r.category).icon, 16)}${esc(c.label)}</p>
     <h2 id="sheet-title">${esc(r.title)}</h2>
     <div class="badges">${statusBadges(r, { recurring: true })}</div>
     ${r.stale ? '<div class="notice warn">Ezt a foglalkozást régóta senki nem erősítette meg. Ha tudod, hogy még működik, nyomd meg lent a „Még működik” gombot!</div>' : ''}
     <ul class="facts">
-      ${r.institution ? `<li><span>🏛️</span><span>${esc(r.institution)}</span></li>` : ''}
-      <li><span>📍</span><span>${r.venue ? `${esc(r.venue)}, ` : ''}${esc(r.town)}</span></li>
-      <li><span>🔁</span><span>${r.schedule.map(slotText).map(esc).join('<br>')}</span></li>
-      ${(r.ageGroups || []).length ? `<li><span>👪</span><span>${r.ageGroups.map((a) => esc(ageLabel(a))).join(', ')}</span></li>` : ''}
-      ${season ? `<li><span>🗓️</span><span>Időszak: ${esc(season)}</span></li>` : ''}
-      ${r.free === true ? '<li><span>💸</span><span>Ingyenes</span></li>' : r.price ? `<li><span>💸</span><span>${esc(r.price)}</span></li>` : ''}
-      ${r.contact ? `<li><span>☎️</span><span>${esc(r.contact)}</span></li>` : ''}
-      ${r.url ? `<li><span>🔗</span><span><a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer nofollow">További információ</a></span></li>` : ''}
+      ${r.institution ? `<li><span>${icon('landmark')}</span><span>${esc(r.institution)}</span></li>` : ''}
+      <li><span>${icon('map-pin')}</span><span>${r.venue ? `${esc(r.venue)}, ` : ''}${esc(r.town)}</span></li>
+      <li><span>${icon('repeat')}</span><span>${r.schedule.map(slotText).map(esc).join('<br>')}</span></li>
+      ${(r.ageGroups || []).length ? `<li><span>${icon('users')}</span><span>${r.ageGroups.map((a) => esc(ageLabel(a))).join(', ')}</span></li>` : ''}
+      ${season ? `<li><span>${icon('calendar')}</span><span>Időszak: ${esc(season)}</span></li>` : ''}
+      ${r.free === true ? `<li><span>${icon('wallet')}</span><span>Ingyenes</span></li>` : r.price ? `<li><span>${icon('wallet')}</span><span>${esc(r.price)}</span></li>` : ''}
+      ${r.contact ? `<li><span>${icon('phone')}</span><span>${esc(r.contact)}</span></li>` : ''}
+      ${r.url ? `<li><span>${icon('link')}</span><span><a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer nofollow">További információ</a></span></li>` : ''}
     </ul>
     ${r.description ? `<p>${esc(r.description)}</p>` : ''}
     <div id="fb-box">
       <p class="hint">Segíts naprakészen tartani:</p>
       <div class="btn-row" style="margin-top:.4rem">
-        <button class="btn" type="button" id="b-active">✓ Még működik</button>
+        <button class="btn" type="button" id="b-active">${icon('check', 18)}Még működik</button>
         <button class="btn ghost" type="button" id="b-ended">Megszűnt</button>
         <button class="btn ghost" type="button" id="b-share2">Megosztás</button>
       </div>
@@ -554,19 +815,19 @@ function renderSubmit() {
     <h1>Program beküldése</h1>
     <p class="lead">Láttál egy plakátot a faliújságon vagy egy bejegyzést a Facebookon? Küldd be, és pár másodperc múlva mindenki láthatja.</p>
     <div class="methods" role="group" aria-label="Beküldés módja">
-      <button type="button" class="method" data-method="photo" aria-pressed="${m === 'photo'}"><span>📷</span>Fotó</button>
-      <button type="button" class="method" data-method="link" aria-pressed="${m === 'link'}"><span>🔗</span>Link</button>
-      <button type="button" class="method" data-method="text" aria-pressed="${m === 'text'}"><span>✍️</span>Szöveg</button>
+      <button type="button" class="method" data-method="photo" aria-pressed="${m === 'photo'}">${icon('camera', 26)}Fotó</button>
+      <button type="button" class="method" data-method="link" aria-pressed="${m === 'link'}">${icon('link', 26)}Link</button>
+      <button type="button" class="method" data-method="text" aria-pressed="${m === 'text'}">${icon('pencil-line', 26)}Szöveg</button>
     </div>
     <form id="submit-form" class="panel" novalidate>
       ${m === 'photo' ? `
         <label class="dropzone" for="photo-input" id="dz">
-          <span style="font-size:2rem" aria-hidden="true">📷</span>
+          ${icon('camera', 36)}
           <b>Fotó készítése vagy kiválasztása</b>
           <span class="hint">Plakát, szórólap, faliújság – vagy képernyőkép egy Facebook-bejegyzésről</span>
         </label>
         <input id="photo-input" type="file" accept="image/*" hidden>
-        <p class="privacy-note"><span aria-hidden="true">🔒</span><span>A fotót csak a kiolvasáshoz használjuk, és utána azonnal töröljük – sehol nem tároljuk és nem tesszük közzé. A kép helyadatait még a feltöltés előtt eltávolítjuk.</span></p>`
+        <p class="privacy-note">${icon('lock', 18)}<span>A fotót csak a kiolvasáshoz használjuk, és utána azonnal töröljük – sehol nem tároljuk és nem tesszük közzé. A kép helyadatait még a feltöltés előtt eltávolítjuk.</span></p>`
       : m === 'link' ? `
         <label class="field" for="link-input">A program oldalának címe</label>
         <input id="link-input" class="input" type="url" inputmode="url" placeholder="https://…" autocomplete="off">
@@ -647,7 +908,7 @@ function renderSubmit() {
 }
 
 function submitResultHtml(r) {
-  const statusText = { verified: '✓ megerősített', ok: 'megjelent', unconfirmed: 'megjelent, „nem megerősített” jelöléssel' };
+  const statusText = { verified: 'megerősített', ok: 'megjelent', unconfirmed: 'megjelent, „nem megerősített” jelöléssel' };
   const items = [...(r.added || []).map((x) => ({ ...x, how: 'új' })), ...(r.merged || []).map((x) => ({ ...x, how: 'már szerepelt – összevontuk, így most több forrás erősíti' }))];
   if (r.ok) {
     return `<div class="notice ok"><b>Köszönjük! ${r.demo ? '(Bemutató mód – élesben így néz ki.)' : ''}</b>
@@ -665,7 +926,7 @@ function prefsFields(p = { towns: ENABLED_TOWNS, types: [], recurring: true }) {
     ${ENABLED_TOWNS.length > 1 ? `<label class="field">Települések</label><div class="checks">${ENABLED_TOWNS.map((t) => `<label><input type="checkbox" name="town" value="${esc(t)}" ${p.towns.includes(t) ? 'checked' : ''}> ${esc(t)}</label>`).join('')}</div>` : ''}
     <label class="field">Milyen programok érdekelnek?</label>
     <p class="hint" style="margin-top:0">Ha egyet sem jelölsz be, minden programot elküldünk.</p>
-    <div class="checks">${EVENT_CATEGORIES.map((c) => `<label><input type="checkbox" name="type" value="${c.id}" ${p.types.includes(c.id) ? 'checked' : ''}> ${c.icon} ${esc(c.label)}</label>`).join('')}</div>
+    <div class="checks">${EVENT_CATEGORIES.map((c) => `<label><input type="checkbox" name="type" value="${c.id}" ${p.types.includes(c.id) ? 'checked' : ''}> ${esc(c.label)}</label>`).join('')}</div>
     <label class="consent" style="margin-top:1rem"><input type="checkbox" name="recurring" ${p.recurring ? 'checked' : ''}> <span>Az új rendszeres foglalkozásokról (pl. új ovis tánc, babatorna) is kérek értesítést.</span></label>`;
 }
 function readPrefs(form) {
@@ -685,7 +946,7 @@ function renderSubscribe() {
       <div class="turnstile" id="ts-sub"></div>
       <div id="sub-msg"></div>
       <button class="btn block" type="submit" id="sub-btn">Feliratkozom</button>
-      <p class="privacy-note"><span aria-hidden="true">🔒</span><span>A címedet titkosítva tároljuk, senkinek nem adjuk ki, és nem jelenik meg sehol. A feliratkozás csak az e-mailben kapott link megerősítése után él.</span></p>
+      <p class="privacy-note">${icon('lock', 18)}<span>A címedet titkosítva tároljuk, senkinek nem adjuk ki, és nem jelenik meg sehol. A feliratkozás csak az e-mailben kapott link megerősítése után él.</span></p>
     </form>
   </section>`;
   const ts = mountTurnstile($('#ts-sub'));
@@ -786,7 +1047,7 @@ function renderAbout() {
     </ul>
     <h2>Mit jelentenek a jelölések?</h2>
     <ul>
-      <li><span class="badge ok">✓ Megerősített</span> – intézményi forrásból vagy több, egymástól független beküldésből származik.</li>
+      <li><span class="badge ok">${icon('check', 12)}Megerősített</span> – intézményi forrásból vagy több, egymástól független beküldésből származik.</li>
       <li><span class="badge warn">Nem megerősített</span> – az automatikus ellenőrzés nem volt teljesen biztos benne (pl. homályos fotó, hiányos adat).</li>
       <li><span class="badge">2 forrás erősíti</span> – több helyről is beérkezett, ezért összevontuk.</li>
       <li><span class="badge warn">Lehet, hogy már nem aktuális</span> – rendszeres foglalkozás, amelyet 4 hónapja senki nem erősített meg.</li>
@@ -796,8 +1057,35 @@ function renderAbout() {
   </section>`;
 }
 
+// Placeholder introduction page; replace the bracketed texts with the real content.
+function renderIntro() {
+  $('#view').innerHTML = `<section class="intro">
+    <p class="eyebrow">Rólunk</p>
+    <h1>Kik készítik a Kalocsai programokat?</h1>
+    <p class="lead">Nonprofit, önkéntes és ingyenes projekt, hogy Kalocsán senki ne maradjon le a jó programokról.</p>
+    <div class="panel prose">
+      <h2>Bemutatkozás</h2>
+      <p>[IDE JÖN A BEMUTATKOZÁS]</p>
+      <h2>Miért csináljuk?</h2>
+      <p>[IDE JÖN A BEMUTATKOZÁS: a projekt története és célja]</p>
+      <h2>Kik vagyunk?</h2>
+      <p>[IDE JÖN A BEMUTATKOZÁS: nevek, fotó, elérhetőség]</p>
+    </div>
+    <div class="panel support">
+      <p>Nonprofit, ingyen csináljuk – egy kávé árával támogathatsz minket.</p>
+      <a class="btn" href="${esc(DONATE_URL)}" target="_blank" rel="noopener">${icon('coffee')}Hívj meg egy kávéra</a>
+    </div>
+    <p>Hogyan működik az oldal, és mit jelentenek a jelölések? <a href="#rolunk">Az oldalról</a></p>
+  </section>`;
+}
+
 // ---------- Initialization ----------
 function init() {
+  document.querySelectorAll('[data-icon]').forEach((el) => { el.innerHTML = icon(el.dataset.icon, Number(el.dataset.size) || 20); });
+  $('#donate-link').href = DONATE_URL;
+  $('#search-btn').addEventListener('click', focusSearch);
+  wideScreen.addEventListener('change', placeFilters);
+  window.addEventListener('resize', sizeMap);
   if (DEMO) $('#demo-banner').hidden = false;
   $('#sheet .sheet-close').addEventListener('click', () => $('#sheet').close());
   $('#sheet').addEventListener('click', (e) => { if (e.target.id === 'sheet') $('#sheet').close(); });

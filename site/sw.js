@@ -1,7 +1,7 @@
 // Service worker for fast loading and basic offline support.
 // Event data is fetched from the network first, with the last cached copy as a fallback.
-const CACHE = 'kp-v1';
-const ASSETS = ['./', 'index.html', 'css/styles.css', 'js/app.js', 'shared/categories.js', 'config.js', 'icon.svg', 'manifest.webmanifest'];
+const CACHE = 'kp-v2';
+const ASSETS = ['./', 'index.html', 'css/styles.css', 'js/app.js', 'js/icons.js', 'js/links.js', 'js/map.js', 'js/theme.js', 'js/venues.js', 'fonts/inter-latin-wght-normal.woff2', 'fonts/inter-latin-ext-wght-normal.woff2', 'shared/categories.js', 'config.js', 'icon.svg', 'manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));

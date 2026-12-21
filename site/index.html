@@ -6,10 +6,11 @@
   <!--CSP-->
   <title>Kalocsai programok</title>
   <meta name="description" content="Kalocsa programjai egy helyen: koncertek, színház, gyerekprogramok, rendszeres foglalkozások. Nonprofit közösségi oldal.">
-  <meta name="theme-color" content="#b3261e">
+  <meta name="theme-color" content="#faf7f2">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="preload" href="fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/styles.css">
   <script src="config.js"></script>
   <script type="module" src="js/app.js"></script>
@@ -22,7 +23,7 @@
   <header class="top">
     <a href="#programok" class="brand" aria-label="Kalocsai programok – kezdőlap">
       <span class="brand-mark" aria-hidden="true"></span>
-      <span class="brand-text"><b>Kalocsai</b> programok</span>
+      <span class="brand-text">Kalocsai programok</span>
     </a>
     <nav class="top-nav" aria-label="Fő menü">
       <a href="#programok" data-nav="programok">Programok</a>
@@ -30,6 +31,7 @@
       <a href="#bekuldes" data-nav="bekuldes">Program beküldése</a>
       <a href="#ertesites" data-nav="ertesites">Heti értesítő</a>
     </nav>
+    <button type="button" class="icon-btn" id="search-btn" aria-label="Keresés" data-icon="search"></button>
   </header>
 
   <main id="main" tabindex="-1">
@@ -38,20 +40,32 @@
   </main>
 
   <footer class="site-footer">
-    <p>Nonprofit közösségi kezdeményezés Kalocsáért. A programokat intézményi oldalakból és lakossági beküldésekből gyűjtjük; mindig ellenőrizd a szervezőnél is.</p>
-    <p><a href="#adatvedelem">Adatkezelési tájékoztató</a> · <a href="#rolunk">Az oldalról</a></p>
+    <div class="footer-inner">
+      <div class="footer-text">
+        <p>Nonprofit közösségi kezdeményezés Kalocsáért. A programokat intézményi oldalakból és lakossági beküldésekből gyűjtjük; mindig ellenőrizd a szervezőnél is.</p>
+        <nav class="footer-links" aria-label="Lábléc">
+          <a href="#bemutatkozas">Rólunk</a>
+          <a href="#rolunk">Az oldalról</a>
+          <a href="#adatvedelem">Adatkezelési tájékoztató</a>
+        </nav>
+      </div>
+      <div class="footer-donate">
+        <p>Nonprofit, ingyen csináljuk – egy kávé árával támogathatsz minket.</p>
+        <a class="btn ghost" id="donate-link" href="#bemutatkozas" target="_blank" rel="noopener"><span class="ico-slot" data-icon="coffee"></span>Hívj meg egy kávéra</a>
+      </div>
+    </div>
   </footer>
 
   <nav class="tabbar" aria-label="Fő menü">
-    <a href="#programok" data-nav="programok"><span aria-hidden="true">📅</span>Programok</a>
-    <a href="#rendszeres" data-nav="rendszeres"><span aria-hidden="true">🔁</span>Rendszeres</a>
-    <a href="#bekuldes" data-nav="bekuldes"><span aria-hidden="true">📷</span>Beküldés</a>
-    <a href="#ertesites" data-nav="ertesites"><span aria-hidden="true">✉️</span>Értesítő</a>
+    <a href="#programok" data-nav="programok"><span class="ico-slot" data-icon="calendar" data-size="24"></span>Programok</a>
+    <a href="#rendszeres" data-nav="rendszeres"><span class="ico-slot" data-icon="repeat" data-size="24"></span>Rendszeres</a>
+    <a href="#bekuldes" data-nav="bekuldes"><span class="ico-slot" data-icon="camera" data-size="24"></span>Beküldés</a>
+    <a href="#ertesites" data-nav="ertesites"><span class="ico-slot" data-icon="mail" data-size="24"></span>Értesítő</a>
   </nav>
 
   <dialog id="sheet" class="sheet" aria-labelledby="sheet-title">
     <div class="sheet-inner">
-      <button class="sheet-close" type="button" aria-label="Bezárás">✕</button>
+      <button class="sheet-close" type="button" aria-label="Bezárás" data-icon="x"></button>
       <div id="sheet-body"></div>
     </div>
   </dialog>

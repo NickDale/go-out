@@ -47,6 +47,12 @@ tests/      Automatikus tesztek (npm test)
 - [Adatkezelési tájékoztató – tervezet](docs/ADATKEZELESI-TAJEKOZTATO.md)
 - [Üzemeltetés: források felvétele, vészgomb, gyakori kérdések](docs/UZEMELTETES.md)
 
+## Gyakran cserélt tartalom
+
+- **Adománylink:** `site/js/links.js` (`DONATE_URL`)
+- **„Rólunk” oldal szövege** (`#bemutatkozas`): `site/js/app.js`, `renderIntro`
+- **Helyszínek a térképen:** `site/js/venues.js`; új helyszínhez egy sort kell felvenni
+
 ## Fejlesztőknek
 
 ```

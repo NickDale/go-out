@@ -16,7 +16,7 @@ cpSync(join(root, 'site'), out, { recursive: true });
 mkdirSync(join(out, 'shared'), { recursive: true });
 cpSync(join(root, 'shared', 'categories.js'), join(out, 'shared', 'categories.js'));
 
-// Content Security Policy (CSP): allow only the site, API worker, and bot protection service.
+// Content Security Policy (CSP): allow only the site, API worker, bot protection service, and map tiles.
 const config = readFileSync(join(out, 'config.js'), 'utf8');
 const apiUrl = (config.match(/apiUrl:\s*'([^']*)'/) || [])[1] || '';
 let apiOrigin = '';
@@ -29,7 +29,7 @@ const csp = [
   "script-src 'self' https://challenges.cloudflare.com",
   "frame-src https://challenges.cloudflare.com",
   `connect-src 'self' ${apiOrigin} https://challenges.cloudflare.com`.replace(/\s+/g, ' ').trim(),
-  "img-src 'self' data: blob:",
+  "img-src 'self' data: blob: https://tile.openstreetmap.org",
   "style-src 'self' 'unsafe-inline'",
   "base-uri 'self'",
   "form-action 'self'",
