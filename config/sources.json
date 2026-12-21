@@ -1,22 +1,30 @@
 {
-  "_leiras": "Az automatikusan figyelt hivatalos források. Vasárnap és szerda hajnalban a rendszer végignézi az 'enabled: true' forrásokat. A 'type' lehet: 'html' (weboldal – az AI olvassa ki, vagy ha az oldal szabványos eseményadatot tartalmaz, AI nélkül), 'ical' (naptárfájl, AI nélkül). Új forrás felvételéhez másold le egy sort, írd be a programokat listázó oldal pontos címét, és állítsd 'enabled: true'-ra. A 'trustedDomains' listán lévő oldalakról beküldött linkek megerősítettnek számítanak.",
-  "trustedDomains": ["kalocsa.hu", "viskikarolymuzeum.hu"],
+  "_leiras": "Az automatikus frissítés csak a sources alatt enabled: true és nem üres URL-lel megadott szervezői forrásokat olvassa. A tipForrasok kézi tájékozódásra szolgálnak: ezek tartalmát nem dolgozzuk fel és nem másoljuk át. A tipp alapján mindig az eredeti szervező oldalát kell megkeresni és forrásként felvenni.",
+  "trustedDomains": ["kalocsa.hu", "viskikarolymuzeum.hu", "csengey.hu"],
   "sources": [
     {
-      "name": "Kalocsa Város Önkormányzata",
-      "url": "https://www.kalocsa.hu/",
+      "name": "Kalocsa Város Önkormányzata – kulturális hírek",
+      "url": "https://www.kalocsa.hu/category/vezeto-hirek/kultura/",
       "type": "html",
       "town": "Kalocsa",
       "enabled": true,
-      "megjegyzes": "Ha van külön programnaptár-oldal, annak címét érdemes ide írni a főoldal helyett."
+      "megjegyzes": "Ellenőrzött, friss kulturális híroldal, amely a KIKK, a könyvtár és városi rendezvények programjairól is közöl bejegyzéseket. Az AI az eredeti cikk URL-jét kapja meg."
     },
     {
-      "name": "Kalocsai Innovációs és Közművelődési Központ (művelődési ház)",
+      "name": "Viski Károly Múzeum – hírek",
+      "url": "https://viskikarolymuzeum.hu/hirek/",
+      "type": "html",
+      "town": "Kalocsa",
+      "enabled": true,
+      "megjegyzes": "Hivatalos híroldal. Az ellenőrzéskor a lista régi bejegyzéseket is tartalmazott; csak a jövőbeli események kerülhetnek be."
+    },
+    {
+      "name": "Kalocsai Innovációs és Közművelődési Központ",
       "url": "",
       "type": "html",
       "town": "Kalocsa",
       "enabled": false,
-      "megjegyzes": "A programokat listázó oldal címét be kell írni."
+      "megjegyzes": "A közvetlen, nyilvános programoldal URL-je még nincs megerősítve. Ne másold ide a Facebook-oldalt."
     },
     {
       "name": "Kalocsai Színház és Mozi",
@@ -24,7 +32,7 @@
       "type": "html",
       "town": "Kalocsa",
       "enabled": false,
-      "megjegyzes": "A műsorrend oldal címét be kell írni."
+      "megjegyzes": "A közvetlen, nyilvános műsoroldal URL-je még nincs megerősítve."
     },
     {
       "name": "Tomori Pál Városi Könyvtár",
@@ -32,30 +40,52 @@
       "type": "html",
       "town": "Kalocsa",
       "enabled": false,
-      "megjegyzes": "A könyvtári programok oldal címét be kell írni."
-    },
-    {
-      "name": "Viski Károly Múzeum",
-      "url": "",
-      "type": "html",
-      "town": "Kalocsa",
-      "enabled": false,
-      "megjegyzes": "A múzeum programok oldalának címét be kell írni (domain: viskikarolymuzeum.hu)."
+      "megjegyzes": "A közvetlen, nyilvános programoldal URL-je még nincs megerősítve."
     },
     {
       "name": "FolkArt Látogatóközpont",
       "url": "",
       "type": "html",
       "town": "Kalocsa",
-      "enabled": false
+      "enabled": false,
+      "megjegyzes": "A közvetlen szervezői programoldal URL-je még nincs megerősítve."
     },
     {
-      "name": "Óvodák, iskolák, sportegyesületek, zeneiskola, védőnői szolgálat",
+      "name": "Kalocsai Információs Pont",
       "url": "",
       "type": "html",
       "town": "Kalocsa",
       "enabled": false,
-      "megjegyzes": "A rendszeres foglalkozásokhoz: minden intézmény külön sorba kerüljön, ha van olyan oldala, ahol a szakkörök/edzések szerepelnek."
+      "megjegyzes": "A közvetlen programoldal URL-je még nincs megerősítve."
+    },
+    {
+      "name": "Csengey Dénes Kulturális Központ és Dunakömlődi Faluház",
+      "url": "https://csengey.hu/wp-json/wp/v2/posts?per_page=100&_fields=link,title,content,excerpt,date",
+      "siteUrl": "https://csengey.hu/",
+      "type": "wordpress",
+      "town": "Paks",
+      "enabled": true,
+      "megjegyzes": "A nyilvános WordPress bejegyzéslistát dolgozza fel, nem a sablonos kezdőlapot. A bejegyzések saját URL-jét átadja az AI-nak; Dunakömlőd települést is elfogadja."
+    }
+  ],
+  "tipForrasok": [
+    {
+      "name": "Paks.hu / TelePaks / Paksi Hírnök",
+      "url": "https://paks.hu/",
+      "town": "Paks",
+      "mod": "Kézi tippforrás; a paks.hu jelenleg a TelePaksra irányít."
+    },
+    {
+      "name": "Paks-Press",
+      "url": "https://paks-press.hu/",
+      "town": "Paks",
+      "mod": "Kézi tippforrás; nem szervezői forrás, a címet nem sikerült automatikus eléréssel ellenőrizni."
+    },
+    {
+      "name": "Programturizmus",
+      "url": "https://www.programturizmus.hu/",
+      "town": "Kalocsa és Paks",
+      "mod": "Csak események felfedezésére. Ne dolgozd fel vagy másold át a portál szövegét: keresd meg az eredeti szervező saját eseményoldalát, és csak azt vedd fel automatikus forrásnak/linknek."
     }
   ]
 }

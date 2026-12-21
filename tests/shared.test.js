@@ -19,9 +19,11 @@ test('Valid event passes validation and is sanitized', () => {
   assert.equal(v.event.town, 'Kalocsa');
 });
 
-test('Reject past events, events outside the allowed towns, and events without dates', () => {
+test('Reject past events, events outside the enabled towns, and events without dates', () => {
   assert.equal(validateEvent({ title: 'Régi', date: inDays(-3), town: 'Kalocsa' }, { now }).ok, false);
-  assert.equal(validateEvent({ title: 'Paksi buli', date: inDays(3), town: 'Paks' }, { now }).ok, false);
+  assert.equal(validateEvent({ title: 'Paksi buli', date: inDays(3), town: 'Paks' }, { now }).ok, true);
+  assert.equal(validateEvent({ title: 'Dunakömlődi bál', date: inDays(3), town: 'Dunakömlőd' }, { now }).ok, true);
+  assert.equal(validateEvent({ title: 'Bajai buli', date: inDays(3), town: 'Baja' }, { now }).ok, false);
   assert.equal(validateEvent({ title: 'Nincs dátum', town: 'Kalocsa' }, { now }).ok, false);
   assert.equal(validateEvent({ title: 'Rossz dátum', date: '2027-02-30', town: 'Kalocsa' }, { now }).ok, false);
 });
@@ -60,6 +62,9 @@ test('Links from trusted domains are verified', async () => {
   const e = validateEvent({ title: 'Könyvbemutató', date: inDays(3), town: 'Kalocsa' }, { now }).event;
   const r = await upsertEvent([], e, { type: 'link', url: 'https://www.kalocsa.hu/hir/1', verdict: 'ok' }, now);
   assert.equal(r.item.status, 'verified');
+  const paksiEvent = validateEvent({ title: 'Paksi koncert', date: inDays(3), town: 'Paks' }, { now }).event;
+  const paks = await upsertEvent([], paksiEvent, { type: 'link', url: 'https://csengey.hu/esemeny/1', verdict: 'ok' }, now);
+  assert.equal(paks.item.status, 'verified');
 });
 
 test('Hide an event after three reports', async () => {
@@ -115,11 +120,12 @@ test('AI output adds valid events and rejects events outside allowed towns', asy
     events: [
       { title: 'Paprikafesztivál', date: inDays(20), town: 'Kalocsa', category: 'fesztival-gasztro' },
       { title: 'Paksi koncert', date: inDays(20), town: 'Paks' },
+      { title: 'Bajai koncert', date: inDays(20), town: 'Baja' },
     ],
     recurring: [{ title: 'Kosárlabda U12', town: 'Kalocsa', category: 'kosarlabda', ageGroups: ['iskolas'], schedule: [{ weekday: 1, start: '16:30', end: '18:00' }] }],
   }));
   const { events, recurring, summary } = await applyExtraction(ext, { type: 'submission', submissionId: 'y' }, { events: [], recurring: [] }, { now });
-  assert.equal(events.length, 1);
+  assert.equal(events.length, 2);
   assert.equal(recurring.length, 1);
   assert.equal(summary.rejected.length, 1);
 });

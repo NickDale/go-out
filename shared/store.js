@@ -14,6 +14,7 @@ export const VERIFY_SUBMISSIONS = 3; // Independent submissions needed to verify
 export const TRUSTED_DOMAINS = [
   'kalocsa.hu',
   'viskikarolymuzeum.hu',
+  'csengey.hu',
 ];
 
 let trustedDomains = [...TRUSTED_DOMAINS];

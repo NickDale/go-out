@@ -86,7 +86,7 @@ export async function extractWithAI(input, opts) {
   let intro = 'Dolgozd fel a következő tartalmat.';
   if (input.kind === 'photo') intro = 'Ez egy faliújságról / plakátról készült fotó. Olvasd ki belőle a programot.';
   if (input.kind === 'link') intro = `Ez a(z) ${input.sourceUrl} oldal szövege, amelyet egy felhasználó küldött be.`;
-  if (input.kind === 'official') intro = `Ez a(z) ${input.sourceUrl} hivatalos intézményi oldal szövege. Gyűjtsd ki az összes jövőbeli programot és rendszeres foglalkozást.`;
+  if (input.kind === 'official') intro = `Ez a(z) ${input.sourceUrl} hivatalos intézményi oldal szövege. Gyűjtsd ki az összes jövőbeli programot és rendszeres foglalkozást. A program URL-jének az adott esemény vagy az eredeti szervező saját oldalára kell mutatnia; ne használd a főoldalt vagy a programlista URL-jét, ha konkrét eseményoldal is szerepel a tartalomban. Csak a tartalomban szereplő URL-t használd, különben legyen null.`;
   if (input.kind === 'text') intro = 'Ezt a szöveget egy felhasználó másolta be (pl. Facebook-bejegyzésből).';
   content.push({
     type: 'text',

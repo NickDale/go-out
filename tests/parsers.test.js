@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseIcs, parseJsonLdEvents, guessCategory } from '../scrapers/parsers.js';
+import { parseIcs, parseJsonLdEvents, guessCategory, wordPressPostsText } from '../scrapers/parsers.js';
 
 test('iCal: local and UTC times, all-day event', () => {
   const ics = [
@@ -21,6 +21,22 @@ test('Extract JSON-LD events from @graph', () => {
   const ev = parseJsonLdEvents(html, 'Kalocsa');
   assert.equal(ev.length, 1);
   assert.deepEqual([ev[0].title, ev[0].date, ev[0].startTime, ev[0].venue, ev[0].free], ['Jazz est', '2027-03-05', '19:30', 'Színház', true]);
+});
+
+test('Resolve relative event links against the source page', () => {
+  const html = '<script type="application/ld+json">{"@type":"Event","name":"Városi koncert","startDate":"2027-01-20","url":"/programok/koncert"}</script>';
+  const [event] = parseJsonLdEvents(html, 'Paks', 'https://csengey.hu/esemenyek/');
+  assert.equal(event.url, 'https://csengey.hu/programok/koncert');
+});
+
+test('Extract WordPress posts with their original event-page links', () => {
+  const text = wordPressPostsText(JSON.stringify([{
+    title: { rendered: 'Paksi koncert' },
+    content: { rendered: '<p>Január 20-án 19:00</p>' },
+    link: 'https://csengey.hu/paksi-koncert/',
+  }]));
+  assert.match(text, /Paksi koncert/);
+  assert.match(text, /https:\/\/csengey\.hu\/paksi-koncert\//);
 });
 
 test('Keyword-based categorization', () => {

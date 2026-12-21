@@ -15,7 +15,7 @@ import { extractWithAI } from '../shared/extract.js';
 import { applyExtraction } from '../shared/pipeline.js';
 import { pruneEvents, pruneRecurring, setTrustedDomains } from '../shared/store.js';
 import { ENABLED_TOWNS } from '../shared/categories.js';
-import { parseIcs, parseJsonLdEvents, guessCategory } from './parsers.js';
+import { parseIcs, parseJsonLdEvents, guessCategory, wordPressPostsText } from './parsers.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const dataDir = join(root, 'site', 'data');
@@ -38,14 +38,20 @@ async function fetchText(url) {
   }
 }
 
-function pageText(html) {
+function pageText(html, baseUrl) {
   const $ = cheerio.load(html);
   $('script, style, noscript, svg, iframe, nav, footer, header form').remove();
   const main = $('main').length ? $('main') : $('body');
   // Keep links so the AI can include the event's own page as a source.
   main.find('a[href]').each((_, a) => {
     const href = $(a).attr('href');
-    if (href && !href.startsWith('#')) $(a).append(` [${href}]`);
+    if (href && !href.startsWith('#')) {
+      try {
+        $(a).append(` [${new URL(href, baseUrl).href}]`);
+      } catch {
+        $(a).append(` [${href}]`);
+      }
+    }
   });
   return main.text().replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim().slice(0, 30000);
 }
@@ -66,17 +72,35 @@ async function main() {
   console.log(`Lejárt programok törölve: ${beforeCount - events.length}`);
 
   const report = [];
+  let sourceFailures = 0;
   for (const src of cfg.sources.filter((s) => s.enabled && s.url)) {
     try {
       const { text, type } = await fetchText(src.url);
       const hash = createHash('sha256').update(text).digest('hex');
-      const source = { type: 'official', name: src.name, url: src.url };
+      const source = { type: 'official', name: src.name, url: src.siteUrl || src.url };
       let extraction;
 
-      if (src.type === 'ical' || /text\/calendar/.test(type)) {
-        extraction = { verdict: 'ok', reason: '', events: parseIcs(text, src.town).map((e) => ({ ...e, category: guessCategory(e.title + ' ' + (e.description || '')) })), recurring: [] };
+      if (src.type === 'wordpress') {
+        if (scrapeState[src.url]?.hash === hash) {
+          report.push(`${src.name}: nem változott, kihagyva`);
+          continue;
+        }
+        if (!apiKey) {
+          report.push(`${src.name}: AI kulcs nélkül nem dolgozható fel`);
+          sourceFailures++;
+          continue;
+        }
+        extraction = await extractWithAI({
+          kind: 'official',
+          text: pageText(wordPressPostsText(text), src.siteUrl || src.url),
+          sourceUrl: src.siteUrl || src.url,
+        }, {
+          apiKey, model: process.env.AI_MODEL || undefined, now, allowedTowns: ENABLED_TOWNS,
+        });
+      } else if (src.type === 'ical' || /text\/calendar/.test(type)) {
+        extraction = { verdict: 'ok', reason: '', events: parseIcs(text, src.town, src.url).map((e) => ({ ...e, category: guessCategory(e.title + ' ' + (e.description || '')) })), recurring: [] };
       } else {
-        const ld = parseJsonLdEvents(text, src.town);
+        const ld = parseJsonLdEvents(text, src.town, src.url);
         if (ld.length) {
           extraction = { verdict: 'ok', reason: '', events: ld.map((e) => ({ ...e, category: guessCategory(e.title + ' ' + (e.description || '')) })), recurring: [] };
         } else if (scrapeState[src.url]?.hash === hash) {
@@ -84,9 +108,10 @@ async function main() {
           continue; // Skip unchanged pages to avoid an unnecessary AI call.
         } else if (!apiKey) {
           report.push(`${src.name}: AI kulcs nélkül nem dolgozható fel`);
+          sourceFailures++;
           continue;
         } else {
-          extraction = await extractWithAI({ kind: 'official', text: pageText(text), sourceUrl: src.url }, {
+          extraction = await extractWithAI({ kind: 'official', text: pageText(text, src.url), sourceUrl: src.url }, {
             apiKey, model: process.env.AI_MODEL || undefined, now, allowedTowns: ENABLED_TOWNS,
           });
         }
@@ -99,10 +124,15 @@ async function main() {
       report.push(`${src.name}: ${out.summary.added.length} új, ${out.summary.merged.length} összevont, ${out.summary.rejected.length} kihagyott`);
     } catch (err) {
       report.push(`${src.name}: HIBA – ${err.message}`);
+      sourceFailures++;
     }
   }
 
   console.log(report.join('\n') || 'Nincs bekapcsolt forrás.');
+  if (!cfg.sources.some((s) => s.enabled && s.url)) {
+    console.error('Nincs bekapcsolt, URL-lel rendelkező automatikus forrás.');
+    sourceFailures++;
+  }
   if (JSON.stringify([events, recurring]) !== before) {
     writeJson(join(dataDir, 'events.json'), events);
     writeJson(join(dataDir, 'recurring.json'), recurring);
@@ -111,6 +141,10 @@ async function main() {
     console.log('Nem volt változás.');
   }
   writeJson(statePath, scrapeState);
+  if (sourceFailures) {
+    console.error(`${sourceFailures} forrás nem futott le hibátlanul.`);
+    process.exitCode = 1;
+  }
 }
 
 main().catch((e) => {

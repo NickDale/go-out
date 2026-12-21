@@ -49,7 +49,7 @@ export const AGE_GROUPS = [
 ];
 
 // All towns in the region. ENABLED_TOWNS controls what the system displays and accepts.
-// Currently only Kalocsa is enabled; add a town here to expand the region.
+// Kalocsa and Paks are currently enabled.
 export const ALL_TOWNS = [
   // Kalocsa District
   'Kalocsa', 'Bátya', 'Drágszél', 'Dunapataj', 'Dunaszentbenedek', 'Dunatetétlen',
@@ -57,11 +57,11 @@ export const ALL_TOWNS = [
   'Ordas', 'Öregcsertő', 'Solt', 'Szakmár', 'Újsolt', 'Újtelek', 'Uszód',
   // Paks District
   'Paks', 'Bikács', 'Bölcske', 'Dunaföldvár', 'Dunaszentgyörgy', 'Gerjen', 'Györköny',
-  'Kajdacs', 'Madocsa', 'Nagydorog', 'Németkér', 'Pálfa', 'Pusztahencse',
+  'Dunakömlőd', 'Kajdacs', 'Madocsa', 'Nagydorog', 'Németkér', 'Pálfa', 'Pusztahencse',
   'Sárszentlőrinc', 'Tengelic',
 ];
 
-export const ENABLED_TOWNS = ['Kalocsa'];
+export const ENABLED_TOWNS = ['Kalocsa', 'Paks', 'Dunakömlőd'];
 
 export const WEEKDAYS = ['', 'Hétfő', 'Kedd', 'Szerda', 'Csütörtök', 'Péntek', 'Szombat', 'Vasárnap'];
 

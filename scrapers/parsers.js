@@ -5,6 +5,27 @@ import { normalize } from '../shared/text.js';
 
 const TZ = 'Europe/Budapest';
 
+function absoluteUrl(value, baseUrl) {
+  if (!value) return null;
+  try {
+    const url = new URL(value, baseUrl);
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+export function wordPressPostsText(postsJson) {
+  const posts = JSON.parse(postsJson);
+  if (!Array.isArray(posts)) throw new Error('A WordPress API nem bejegyzéslistát adott.');
+  return posts.map((post) => {
+    const title = post.title?.rendered || '';
+    const content = post.content?.rendered || post.excerpt?.rendered || '';
+    const url = absoluteUrl(post.link);
+    return `${title}\n${content}${url ? `\n[Eredeti bejegyzés: ${url}]` : ''}`;
+  }).join('\n\n');
+}
+
 // Convert an ISO timestamp to a local (Budapest) date and time.
 function toLocal(iso) {
   if (!iso) return {};
@@ -18,7 +39,7 @@ function toLocal(iso) {
   return { date: `${parts.year}-${parts.month}-${parts.day}`, time: hasTime ? `${parts.hour}:${parts.minute}` : null };
 }
 
-export function parseJsonLdEvents(html, town) {
+export function parseJsonLdEvents(html, town, baseUrl) {
   const out = [];
   const re = /<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
   let m;
@@ -48,7 +69,7 @@ export function parseJsonLdEvents(html, town) {
         venue: loc.name || null,
         free: node.isAccessibleForFree === true || offer.price === 0 || offer.price === '0' ? true : null,
         price: offer.price && Number(offer.price) > 0 ? `${offer.price} ${offer.priceCurrency || 'Ft'}` : null,
-        url: node.url || null,
+        url: absoluteUrl(node.url, baseUrl),
         organizer: [].concat(node.organizer || [])[0]?.name || null,
       });
     }
@@ -72,7 +93,7 @@ function icsDate(line) {
   return { date, time: `${m[4]}:${m[5]}`, tz: head };
 }
 
-export function parseIcs(text, town) {
+export function parseIcs(text, town, baseUrl) {
   const out = [];
   for (const block of unfold(text).split('BEGIN:VEVENT').slice(1)) {
     const body = block.split('END:VEVENT')[0];
@@ -92,7 +113,7 @@ export function parseIcs(text, town) {
       endTime: e.date === s.date ? e.time : null,
       town,
       venue: val(get('LOCATION')),
-      url: val(get('URL')),
+      url: absoluteUrl(val(get('URL')), baseUrl),
     });
   }
   return out;
