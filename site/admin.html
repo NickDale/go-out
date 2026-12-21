@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <!--CSP-->
+  <title>Vészgomb – Kalocsai programok</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/styles.css">
+  <script src="config.js"></script>
+  <script type="module" src="js/admin.js"></script>
+</head>
+<body style="padding-bottom:2rem">
+  <header class="top"><span class="brand"><span class="brand-mark" aria-hidden="true"></span><span class="brand-text"><b>Vészgomb</b> – üzemeltetői felület</span></span></header>
+  <main>
+    <section id="login" class="panel">
+      <h1>Belépés</h1>
+      <p class="lead">Ez a felület csak tartalék: itt tudsz kézzel eltávolítani egy hibás vagy tréfás programot, és megnézni, mit utasított el az automatikus ellenőrzés.</p>
+      <form id="login-form">
+        <label class="field" for="token">Vészgomb-jelszó</label>
+        <input id="token" class="input" type="password" autocomplete="current-password" required>
+        <p class="hint">A jelszót a böngésző nem menti el; az oldal bezárásakor elfelejti.</p>
+        <button class="btn" style="margin-top:1rem">Belépés</button>
+      </form>
+    </section>
+    <section id="panel" hidden>
+      <div class="filter-row"><span id="stats" class="result-count"></span><button class="btn ghost" id="logout" type="button">Kilépés</button></div>
+      <h2>Programok és foglalkozások</h2>
+      <label class="search"><span aria-hidden="true">🔎</span><input id="q" type="search" placeholder="Keresés cím alapján" aria-label="Keresés"></label>
+      <div id="items"></div>
+      <h2>Elutasított beküldések (utolsó 30 nap)</h2>
+      <div id="rejected"></div>
+    </section>
+  </main>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

@@ -1,0 +1,40 @@
+# Cloudflare Worker configuration.
+# NEVER put secrets here. Set them with `npx wrangler secret put NAME`
+# (see docs/TELEPITES.md). This file may be public.
+
+name = "kalocsa-programok-api"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+
+# Sunday 17:00 UTC = 18:00 in winter (19:00 in summer).
+[triggers]
+crons = ["0 17 * * SUN"]
+
+[vars]
+# GitHub repository where event data is stored: "username/repository".
+GITHUB_REPO = "SAJAT-FELHASZNALO/kalocsa-programok"
+GITHUB_BRANCH = "main"
+DATA_PATH = "site/data"
+# Website origin(s) allowed to send requests, separated by commas.
+ALLOWED_ORIGINS = "https://SAJAT-FELHASZNALO.github.io"
+SITE_URL = "https://SAJAT-FELHASZNALO.github.io/kalocsa-programok/"
+API_URL = "https://kalocsa-programok-api.SAJAT-ALDOMAIN.workers.dev"
+SENDER_EMAIL = "programok@SAJAT-DOMAIN.hu"
+SENDER_NAME = "Kalocsai programok"
+AI_MODEL = "claude-haiku-5-5"
+# Trusted institutional domains, separated by commas; links from these domains are verified.
+TRUSTED_DOMAINS = "kalocsa.hu,viskikarolymuzeum.hu"
+
+# Small key-value store for rate limits, encrypted subscribers, and rejected submission logs.
+[[kv_namespaces]]
+binding = "STATE"
+id = "IDE-JON-A-KV-AZONOSITO"
+
+# Secrets (set with wrangler secret put):
+#   ANTHROPIC_API_KEY  – AI key with a spending limit
+#   GITHUB_TOKEN       – repository-scoped, Contents: read and write only
+#   BREVO_API_KEY      – email delivery
+#   TURNSTILE_SECRET   – bot protection
+#   EMAIL_ENC_KEY      – 32-byte base64 key for encrypting email addresses
+#   HMAC_KEY           – long random value for signed links
+#   ADMIN_TOKEN        – long random password for admin actions

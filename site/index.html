@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!--CSP-->
+  <title>Kalocsai programok</title>
+  <meta name="description" content="Kalocsa programjai egy helyen: koncertek, színház, gyerekprogramok, rendszeres foglalkozások. Nonprofit közösségi oldal.">
+  <meta name="theme-color" content="#b3261e">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="stylesheet" href="css/styles.css">
+  <script src="config.js"></script>
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Ugrás a tartalomra</a>
+  <div id="demo-banner" class="demo-banner" hidden>
+    Bemutató verzió – a programok kitalált példák, a beküldés és a feliratkozás nem küld adatot.
+  </div>
+  <header class="top">
+    <a href="#programok" class="brand" aria-label="Kalocsai programok – kezdőlap">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <span class="brand-text"><b>Kalocsai</b> programok</span>
+    </a>
+    <nav class="top-nav" aria-label="Fő menü">
+      <a href="#programok" data-nav="programok">Programok</a>
+      <a href="#rendszeres" data-nav="rendszeres">Rendszeres foglalkozások</a>
+      <a href="#bekuldes" data-nav="bekuldes">Program beküldése</a>
+      <a href="#ertesites" data-nav="ertesites">Heti értesítő</a>
+    </nav>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <noscript><p class="empty">Az oldal használatához engedélyezd a JavaScriptet.</p></noscript>
+    <div id="view"></div>
+  </main>
+
+  <footer class="site-footer">
+    <p>Nonprofit közösségi kezdeményezés Kalocsáért. A programokat intézményi oldalakból és lakossági beküldésekből gyűjtjük; mindig ellenőrizd a szervezőnél is.</p>
+    <p><a href="#adatvedelem">Adatkezelési tájékoztató</a> · <a href="#rolunk">Az oldalról</a></p>
+  </footer>
+
+  <nav class="tabbar" aria-label="Fő menü">
+    <a href="#programok" data-nav="programok"><span aria-hidden="true">📅</span>Programok</a>
+    <a href="#rendszeres" data-nav="rendszeres"><span aria-hidden="true">🔁</span>Rendszeres</a>
+    <a href="#bekuldes" data-nav="bekuldes"><span aria-hidden="true">📷</span>Beküldés</a>
+    <a href="#ertesites" data-nav="ertesites"><span aria-hidden="true">✉️</span>Értesítő</a>
+  </nav>
+
+  <dialog id="sheet" class="sheet" aria-labelledby="sheet-title">
+    <div class="sheet-inner">
+      <button class="sheet-close" type="button" aria-label="Bezárás">✕</button>
+      <div id="sheet-body"></div>
+    </div>
+  </dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

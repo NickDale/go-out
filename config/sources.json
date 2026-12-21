@@ -1,0 +1,61 @@
+{
+  "_leiras": "Az automatikusan figyelt hivatalos források. Vasárnap és szerda hajnalban a rendszer végignézi az 'enabled: true' forrásokat. A 'type' lehet: 'html' (weboldal – az AI olvassa ki, vagy ha az oldal szabványos eseményadatot tartalmaz, AI nélkül), 'ical' (naptárfájl, AI nélkül). Új forrás felvételéhez másold le egy sort, írd be a programokat listázó oldal pontos címét, és állítsd 'enabled: true'-ra. A 'trustedDomains' listán lévő oldalakról beküldött linkek megerősítettnek számítanak.",
+  "trustedDomains": ["kalocsa.hu", "viskikarolymuzeum.hu"],
+  "sources": [
+    {
+      "name": "Kalocsa Város Önkormányzata",
+      "url": "https://www.kalocsa.hu/",
+      "type": "html",
+      "town": "Kalocsa",
+      "enabled": true,
+      "megjegyzes": "Ha van külön programnaptár-oldal, annak címét érdemes ide írni a főoldal helyett."
+    },
+    {
+      "name": "Kalocsai Innovációs és Közművelődési Központ (művelődési ház)",
+      "url": "",
+      "type": "html",
+      "town": "Kalocsa",
+      "enabled": false,
+      "megjegyzes": "A programokat listázó oldal címét be kell írni."
+    },
+    {
+      "name": "Kalocsai Színház és Mozi",
+      "url": "",
+      "type": "html",
+      "town": "Kalocsa",
+      "enabled": false,
+      "megjegyzes": "A műsorrend oldal címét be kell írni."
+    },
+    {
+      "name": "Tomori Pál Városi Könyvtár",
+      "url": "",
+      "type": "html",
+      "town": "Kalocsa",
+      "enabled": false,
+      "megjegyzes": "A könyvtári programok oldal címét be kell írni."
+    },
+    {
+      "name": "Viski Károly Múzeum",
+      "url": "",
+      "type": "html",
+      "town": "Kalocsa",
+      "enabled": false,
+      "megjegyzes": "A múzeum programok oldalának címét be kell írni (domain: viskikarolymuzeum.hu)."
+    },
+    {
+      "name": "FolkArt Látogatóközpont",
+      "url": "",
+      "type": "html",
+      "town": "Kalocsa",
+      "enabled": false
+    },
+    {
+      "name": "Óvodák, iskolák, sportegyesületek, zeneiskola, védőnői szolgálat",
+      "url": "",
+      "type": "html",
+      "town": "Kalocsa",
+      "enabled": false,
+      "megjegyzes": "A rendszeres foglalkozásokhoz: minden intézmény külön sorba kerüljön, ha van olyan oldala, ahol a szakkörök/edzések szerepelnek."
+    }
+  ]
+}
